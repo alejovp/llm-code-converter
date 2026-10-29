@@ -1,0 +1,58 @@
+# AGENTS.md — project context for js2cpp
+
+## What this is
+A JavaScript → C++ code converter. The user pastes JS, picks a **free** LLM
+(provider + model), and gets modern C++ back. A "Compile & run" step compiles
+the C++, runs both programs with the same stdin and reports whether stdout matches.
+
+## Architecture decisions
+- **Single uv project** at the repo root. Python 3.12+, package `js2cpp`
+  (src layout, `uv_build` backend). Console script: `js2cpp` → `js2cpp.app:main`.
+- **UI = Gradio only** (`app.py`). There is no separate frontend. Core logic stays UI-free
+  so `app.py` remains a thin layer.
+- All providers are reached through **OpenAI-compatible** endpoints via the
+  `openai` SDK; model lists via `httpx` GET `{base_url}/models`.
+- `openai` and `httpx` are imported **lazily** inside functions so the pure
+  helpers and tests run without network or API keys.
+
+## Module map (src/js2cpp/)
+| File | Responsibility |
+|---|---|
+| `providers.py` | `Provider` dataclass + `PROVIDERS` registry (openrouter, groq, gemini, ollama). `list_models()` fetches live on every call (page load, provider switch); on failure returns `[]` plus the error, no fallback list. Filters: `filter_openrouter` (price == 0 or `:free`, text output), `filter_chat_models` (drops whisper/tts/guard/embedding…, strips Gemini's `models/` prefix). |
+| `converter.py` | `SYSTEM_PROMPT`/`USER_PROMPT`, `build_messages()`, `stream_conversion()` (yields accumulated reply), `extract_code()` (strips `<think>` blocks, prefers ```cpp fence, tolerates unterminated fence while streaming). `CPP_STANDARDS = c++17/20/23`. |
+| `runner.py` | `run_js()` (node, else bun), `run_cpp()` (CXX env → g++ → clang++, `-std=… -O2 -Wall`; runs the binary once untimed before the timed run, because macOS slows the first launch of a new executable), timeouts, 20k output clip, `outputs_match()` (ignores trailing whitespace), `execution_allowed()` via `JS2CPP_ALLOW_EXEC`. |
+| `examples.py` | Sample JS snippets for the UI. |
+| `app.py` | Gradio Blocks (handlers treat `None` inputs as `""`; Gradio 6 sends `None` for unrendered textboxes): provider/model dropdowns (listed models only), streaming Convert + Stop, options (std, temperature, extra instructions, stdin), Compile & run with verdict. Loads `.env` via `find_dotenv(usecwd=True)`. |
+
+## Config (.env at repo root, see .env.example)
+`OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_BASE_URL`,
+`DEFAULT_PROVIDER`, `JS2CPP_ALLOW_EXEC` (default 1), `HOST` (default 127.0.0.1), `PORT` (7860).
+
+## Commands
+```bash
+cp .env.example .env                       # add at least one key
+uv run js2cpp                              # launch Gradio at http://127.0.0.1:7860
+uv run pytest                              # 21 tests, fake LLM client, no network
+uv run ruff check . && uv run ruff format .
+```
+
+## Status
+- Runs with real Gradio (6.31, locked in `uv.lock`) and converts with real models.
+  21 unit tests pass.
+- Free OpenRouter models often return `429 - Provider returned error` (shared upstream
+  rate limits); that's expected, not a bug.
+- The Gemini OpenAI-compatible URL was written from memory; verify once with a real key.
+
+## Next steps (in order)
+1. Smoke-test each provider with a real key.
+2. Auto-repair loop: on compile error or output mismatch, send the error/diff back to the
+   model and retry up to N times (new function in `converter.py`, button/toggle in UI).
+3. Nice to have: compare several models on the same input; sandbox execution (Docker/nsjail)
+   before ever exposing the app publicly.
+
+## Conventions
+- Keep core modules free of UI imports; `app.py` stays thin.
+- New providers = one `Provider(...)` entry; must be OpenAI-compatible.
+- Tests must not need network or keys (mock `openai` via `sys.modules`, see `tests/test_streaming.py`).
+- Ruff: line length 100, E501 ignored, `ruff format` for code.
+- Execution of generated code stays local-only by default (127.0.0.1).

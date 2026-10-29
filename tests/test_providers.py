@@ -1,0 +1,35 @@
+from js2cpp.providers import (
+    filter_chat_models,
+    filter_openrouter,
+    get_provider,
+)
+
+
+def test_openrouter_keeps_only_free_text_models():
+    data = [
+        {"id": "a/free-model:free", "pricing": {"prompt": "0", "completion": "0"}},
+        {"id": "b/zero-priced", "pricing": {"prompt": "0", "completion": "0.0"}},
+        {"id": "c/paid", "pricing": {"prompt": "0.000001", "completion": "0.000002"}},
+        {"id": "d/img:free", "pricing": {}, "architecture": {"output_modalities": ["image"]}},
+        {"id": "openrouter/auto", "pricing": {"prompt": "0", "completion": "0"}},
+    ]
+    assert filter_openrouter(data) == ["a/free-model:free", "b/zero-priced"]
+
+
+def test_chat_filter_drops_non_chat_and_strips_prefix():
+    data = [
+        {"id": "models/gemini-2.5-flash"},
+        {"id": "whisper-large-v3"},
+        {"id": "meta-llama/llama-guard-4-12b"},
+        {"id": "llama-3.3-70b-versatile"},
+        {"id": "models/text-embedding-004"},
+    ]
+    assert filter_chat_models(data) == ["gemini-2.5-flash", "llama-3.3-70b-versatile"]
+
+
+def test_key_detection(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    assert not get_provider("groq").is_configured
+    monkeypatch.setenv("GROQ_API_KEY", "x")
+    assert get_provider("groq").is_configured
+    assert get_provider("ollama").is_configured  # local, no key

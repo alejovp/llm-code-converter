@@ -1,0 +1,39 @@
+[project]
+name = "js2cpp"
+version = "0.1.0"
+description = "Convert JavaScript to C++ with free LLMs, with a Gradio UI"
+requires-python = ">=3.12"
+dependencies = [
+    "gradio>=5.0",
+    "openai>=1.50",
+    "httpx>=0.27",
+    "python-dotenv>=1.0",
+]
+
+[project.scripts]
+js2cpp = "js2cpp.app:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["uv_build>=0.8,<0.12"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]  # long strings in prompts/UI copy; `ruff format` handles code width
+
+[tool.ruff.lint.isort]
+known-first-party = ["js2cpp"]
