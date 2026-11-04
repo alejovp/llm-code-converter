@@ -49,6 +49,16 @@ The spec describes the WHAT and the WHY. Do not include stack, architecture, or 
 Each FR must be verifiable: do not use terms such as "fast," "intense," or "beautiful"
 without a measurable criterion.
 
+## Spec size
+Keep the spec in proportion to the change. For a change confined to one file or one screen,
+aim for about 10 FRs and never exceed 15, with at most 5 NFRs.
+- State each behavior once, as a rule; do not write one FR per state combination, message
+  or color. Exact copy and values go in Definitions or a short table, not in separate FRs.
+- Add an edge case only if it changes what the user sees or what the code must do.
+- If the spec still needs more than 15 FRs, stop and propose splitting it, or doing the
+  change as a small `/feature` plan instead.
+- When reviewing a spec, report a spec over these limits as a blocking finding.
+
 ## Plan (plan.md)
 Files and responsibilities · Pure functions · Algorithm in
 pseudocode · Interface · Decisions justified with the rejected alternative · Test strategy
