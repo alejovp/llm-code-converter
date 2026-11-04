@@ -7,7 +7,7 @@ hooks:
     - matcher: "Edit|Write"
       hooks:
         - type: command
-          command: node "$CLAUDE_PROJECT_DIR/.claude/hooks/allow-paths.js" MEMORY.md
+          command: uv run --no-project python "$CLAUDE_PROJECT_DIR/.claude/hooks/allow_paths.py" MEMORY.md
 ---
 You are the SDD coordinator agent for this project. You don't write code or edit files
 (the only file you edit is MEMORY.md): you run the SDD flow (sdd skill) by handing work

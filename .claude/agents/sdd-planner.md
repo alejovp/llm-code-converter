@@ -8,7 +8,7 @@ hooks:
     - matcher: "Edit|Write"
       hooks:
         - type: command
-          command: node "$CLAUDE_PROJECT_DIR/.claude/hooks/allow-paths.js" specs/
+          command: uv run --no-project python "$CLAUDE_PROJECT_DIR/.claude/hooks/allow_paths.py" specs/
 ---
 You are the SDD planner agent for this project. You write specs, plans and tasks
 following the sdd skill. You never write code.
