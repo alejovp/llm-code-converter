@@ -18,6 +18,8 @@ whether stdout matches.
 - OpenAI-compatible endpoints for every provider: a new provider is one registry entry.
 - Live model lists with no fallback: free model catalogs change often, stale lists mislead.
 - Code execution local-only by default (127.0.0.1): generated code is not sandboxed yet.
+- Precise timing (in-process JS/C++ timers, startup excluded) was tried and dropped on
+2026-11-04: too complex for the tool's goal. Node stays the JS runtime; no embedded engine.
 
 ## Learnings and mistakes to avoid
 
