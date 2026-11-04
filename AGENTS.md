@@ -62,7 +62,7 @@ uv run ruff check . && uv run ruff format .
 - New features follow Spec-Driven Development (`sdd` skill, run with `@sdd-coordinator`),
   with one directory per spec in `specs/NNN-name/`.
 - Small changes use `/feature <description>`: plan first, no files touched until approved.
-- Skills live in `.agents/skills/`; `.claude/skills` is a symlink to it.
+- Skills live in `.claude/skills/`; `.agents/skills` is a symlink to it for other agents.
 
 ## Memory
 - At the start, read `MEMORY.md` to learn the project status and the decisions made.
