@@ -15,6 +15,13 @@ def is_allowed(target: Path, root: Path, allowed: list[str]) -> bool:
     return False
 
 
+def worktree_root(target: Path, project: Path) -> Path:
+    worktrees = project / ".claude" / "worktrees"
+    if target.is_relative_to(worktrees) and target != worktrees:
+        return worktrees / target.relative_to(worktrees).parts[0]
+    return project
+
+
 def main() -> int:
     allowed = sys.argv[1:]
     try:
@@ -26,9 +33,9 @@ def main() -> int:
     if not file_path:
         return 0
 
-    root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()).resolve()
-    target = (root / file_path).resolve()
-    if is_allowed(target, root, allowed):
+    project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()).resolve()
+    target = (project / file_path).resolve()
+    if is_allowed(target, worktree_root(target, project), allowed):
         return 0
 
     print(
