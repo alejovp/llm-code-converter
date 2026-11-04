@@ -56,3 +56,19 @@ uv run ruff check . && uv run ruff format .
 - Tests must not need network or keys (mock `openai` via `sys.modules`, see `tests/test_streaming.py`).
 - Ruff: line length 100, E501 ignored, `ruff format` for code.
 - Execution of generated code stays local-only by default (127.0.0.1).
+
+## Workflow
+- `docs/constitution.md` holds the non-negotiable principles; read it before any change.
+- New features follow Spec-Driven Development (`sdd` skill, run with `@sdd-coordinator`),
+  with one directory per spec in `specs/NNN-name/`.
+- Small changes use `/feature <description>`: plan first, no files touched until approved.
+- Skills live in `.agents/skills/`; `.claude/skills` is a symlink to it.
+
+## Memory
+- At the start, read `MEMORY.md` to learn the project status and the decisions made.
+- When you finish a task, update it: current status, important decisions (with their why)
+  and mistakes to avoid.
+- Keep it short (maximum ~50 lines): summarize or remove anything that no longer adds value.
+- If something becomes a permanent rule, propose moving it to `AGENTS.md` instead of
+  leaving it in memory.
+- Never store sensitive data (keys, tokens, personal data).
