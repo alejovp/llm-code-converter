@@ -1,5 +1,5 @@
 # Spec 002 — Sandboxed execution
-Status: draft
+Status: approved
 
 ## Context and objective
 Compile & run executes code the app did not write: the JavaScript a user pastes and the
@@ -117,8 +117,8 @@ Limits per step (proposed defaults; making them configurable is out of scope):
   config file) each fail safely with the expected message.
 - The UI examples give the same verdict as before.
 
-## Open questions
-- [NEEDS CLARIFICATION] Constitution amendments: principle 1, approve the sandbox tool as a
-  new runtime dependency (proposed: Docker or Podman, chosen in the plan); principle 5, add
-  "generated and pasted code runs only inside the sandbox".
-- [NEEDS CLARIFICATION] Are the limit values in the table acceptable?
+## Decisions
+- 2026-11-05: Docker approved as the sandbox tool (constitution principle 1: new runtime
+  dependency). The limits table is approved as written.
+- The app still binds to 127.0.0.1 (principle 5 unchanged); a public binding belongs to the
+  deployment work, which is out of scope here.
