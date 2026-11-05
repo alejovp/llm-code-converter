@@ -33,13 +33,13 @@ the C++, runs both programs with the same stdin and reports whether stdout match
 cp .env.example .env                       # add at least one key
 docker build -t js2cpp-sandbox:1 sandbox/  # once, for Compile & run
 uv run js2cpp                              # launch Gradio at http://127.0.0.1:7860
-uv run pytest                              # 156 tests, fake LLM client; sandbox tests need Docker
+uv run pytest                              # 161 tests, fake LLM client; sandbox tests need Docker
 uv run ruff check . && uv run ruff format .
 ```
 
 ## Status
 - Runs with real Gradio (6.31, locked in `uv.lock`) and converts with real models.
-  156 tests pass (with Docker running and the sandbox image built).
+  161 tests pass (with Docker running and the sandbox image built).
 - Free OpenRouter models often return `429 - Provider returned error` (shared upstream
   rate limits); that's expected, not a bug.
 - The Gemini OpenAI-compatible URL was written from memory; verify once with a real key.
