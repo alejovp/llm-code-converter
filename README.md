@@ -7,10 +7,11 @@ both programs side by side to check the translation actually behaves the same.
 js2cpp/
 ├── pyproject.toml
 ├── .env.example
+├── sandbox/Dockerfile # image with g++ and node for Compile & run
 ├── src/js2cpp/
 │   ├── providers.py   # free providers + live model lists
 │   ├── converter.py   # prompt, streaming, code extraction
-│   ├── runner.py      # compile with g++/clang++, run node/bun, compare
+│   ├── runner.py      # compile and run in a Docker sandbox, compare
 │   ├── examples.py
 │   └── app.py         # Gradio UI
 └── tests/
@@ -18,15 +19,25 @@ js2cpp/
 
 ## Quick start
 
-Requirements: [uv](https://docs.astral.sh/uv/), plus `g++` or `clang++` and
-`node` or `bun` if you want the *Compile & run* check.
+Requirements: [uv](https://docs.astral.sh/uv/). For the *Compile & run* check,
+also install Docker (Docker Desktop, OrbStack or Docker Engine) and build the
+sandbox image once:
+
+```bash
+docker build -t js2cpp-sandbox:1 sandbox/
+```
 
 ```bash
 cp .env.example .env          # add at least one free API key
 uv run js2cpp
 ```
 
-Open http://127.0.0.1:7860. The first run creates `.venv`.
+Open http://127.0.0.1:7860. The first run creates `.venv`. Without Docker or
+the image, converting still works, *Compile & run* is hidden, and the terminal
+says what is missing.
+
+On Windows, run js2cpp inside WSL2 with Docker Desktop's WSL integration turned
+on; native Windows is not supported.
 
 ## Free model providers
 
@@ -50,20 +61,35 @@ entry in `PROVIDERS` in `providers.py`.
    prints exactly what `node` would (including JS number formatting quirks),
    and streams the reply into the editor. `<think>` blocks from reasoning
    models and surrounding chatter are stripped.
-2. **Compile & run** compiles with `-std=c++20 -O2 -Wall`, runs the binary and
-   the original JavaScript with the same stdin (10 s timeout each), and tells
-   you whether the outputs match, plus timings.
+2. **Compile & run** compiles with `g++ -std=c++20 -O2 -Wall`, runs the binary
+   and the original JavaScript with `node` and the same stdin, and tells you
+   whether the outputs match, plus timings. Each step runs in its own throwaway
+   container (see Security).
 3. If it fails, paste the compiler error into *Extra instructions* and convert
    again, or try a different model.
 
-> **Security:** *Compile & run* executes LLM-generated code on your machine.
-> The app listens on 127.0.0.1 only by default. Don't expose it publicly with
-> execution enabled; set `JS2CPP_ALLOW_EXEC=0` to turn it off.
+> **Security:** *Compile & run* executes code written by an LLM or pasted by a
+> user, so it always runs inside the Docker sandbox, never directly on your
+> machine. Each step (JS run, C++ compile, C++ run) gets a fresh container with
+> no network, a read-only system, only its own work folder, no API keys or
+> other environment variables, no root rights, and limits on time, CPU, memory,
+> processes and file size:
+>
+> | Limit | JS run | C++ compile | C++ run |
+> |---|---|---|---|
+> | Time (wall and CPU) | 10 s | 60 s | 10 s |
+> | Memory | 512 MiB | 1 GiB | 256 MiB |
+> | Processes + threads | 32 | 32 | 16 |
+> | Largest file written | 16 MiB | 64 MiB | 16 MiB |
+>
+> The app listens on 127.0.0.1 only by default. Set `JS2CPP_ALLOW_EXEC=0` to
+> turn *Compile & run* off entirely.
 
 ## Development
 
 ```bash
-uv run pytest        # tests use a fake LLM client, no keys or network needed
+uv run pytest        # tests use a fake LLM client, no keys or network needed;
+                     # sandbox tests skip unless Docker runs and the image is built
 uv run ruff check . && uv run ruff format .
 ```
 

@@ -20,7 +20,7 @@ the C++, runs both programs with the same stdin and reports whether stdout match
 |---|---|
 | `providers.py` | `Provider` dataclass + `PROVIDERS` registry (openrouter, groq, gemini, ollama). `list_models()` fetches live on every call (page load, provider switch); on failure returns `[]` plus the error, no fallback list. Filters: `filter_openrouter` (price == 0 or `:free`, text output), `filter_chat_models` (drops whisper/tts/guard/embedding…, strips Gemini's `models/` prefix). |
 | `converter.py` | `SYSTEM_PROMPT`/`USER_PROMPT`, `build_messages()`, `stream_conversion()` (yields accumulated reply), `extract_code()` (strips `<think>` blocks, prefers ```cpp fence, tolerates unterminated fence while streaming). `CPP_STANDARDS = c++17/20/23`. |
-| `runner.py` | `run_js()` (node, else bun), `run_cpp()` (CXX env → g++ → clang++, `-std=… -O2 -Wall`; runs the binary once untimed before the timed run, because macOS slows the first launch of a new executable), timeouts, 20k output clip, `outputs_match()` (ignores trailing whitespace), `execution_allowed()` via `JS2CPP_ALLOW_EXEC`. |
+| `runner.py` | Every step runs in a throwaway Docker container from the local image `js2cpp-sandbox:1` (`sandbox/Dockerfile`: Debian trixie, g++ 14, Node 20); the host toolchain is never used (spec 002). `docker_args()` (no network, read-only root, only the step's temp dir at `/work`, host uid, no caps, `Limits` per step), `inner_command()` (`env -i` with PATH/HOME/LANG, `timeout`, a `sh` wrapper that sends output to `.stdout`/`.stderr` files and times the program into `.ns`). `run_js()` (node), `run_cpp()` (`g++ -std=… -O2 -Wall`, then the binary alone in a fresh dir). `limit_from_returncode()` names the limit hit (124/152 time, 137 memory, 153 file size). `sandbox_problem()` (cached startup check), 20k output clip, `outputs_match()` (ignores trailing whitespace), `execution_allowed()` via `JS2CPP_ALLOW_EXEC`. |
 | `examples.py` | Sample JS snippets for the UI. |
 | `app.py` | Gradio Blocks (handlers treat `None` inputs as `""`; Gradio 6 sends `None` for unrendered textboxes): provider/model dropdowns (listed models only), streaming Convert + Stop, options (std, temperature, extra instructions, stdin), Compile & run with verdict. Content width fixed at min(1200px, viewport) and centred, responsive layout at 480px. Editors fixed at 22 lines (`lines=max_lines` plus a scoped CSS height on `.cm-scroller`, because Gradio re-measures line height after the first edit) and outputs at 12 (via `lines=max_lines`), both scroll inside. Buttons enabled only when usable: one pure `control_states()` rule plus a busy `gr.State`, with start → work → finish chains; `finish` is attached with both `.then` and `.failure` (in Gradio 6.31 `.then` doesn't run after a `gr.Error`). Verdict is a tinted `gr.HTML` strip built by `verdict_html()`. Theme (system fonts, no web fonts) and CSS go to `launch()` via `launch_options()`. Loads `.env` via `find_dotenv(usecwd=True)`. |
 
@@ -31,14 +31,15 @@ the C++, runs both programs with the same stdin and reports whether stdout match
 ## Commands
 ```bash
 cp .env.example .env                       # add at least one key
+docker build -t js2cpp-sandbox:1 sandbox/  # once, for Compile & run
 uv run js2cpp                              # launch Gradio at http://127.0.0.1:7860
-uv run pytest                              # 102 tests, fake LLM client, no network
+uv run pytest                              # 138 tests, fake LLM client; sandbox tests need Docker
 uv run ruff check . && uv run ruff format .
 ```
 
 ## Status
 - Runs with real Gradio (6.31, locked in `uv.lock`) and converts with real models.
-  102 unit tests pass.
+  138 tests pass (with Docker running and the sandbox image built).
 - Free OpenRouter models often return `429 - Provider returned error` (shared upstream
   rate limits); that's expected, not a bug.
 - The Gemini OpenAI-compatible URL was written from memory; verify once with a real key.
@@ -47,15 +48,18 @@ uv run ruff check . && uv run ruff format .
 1. Smoke-test each provider with a real key.
 2. Auto-repair loop: on compile error or output mismatch, send the error/diff back to the
    model and retry up to N times (new function in `converter.py`, button/toggle in UI).
-3. Nice to have: compare several models on the same input; sandbox execution (Docker/nsjail)
-   before ever exposing the app publicly.
+3. Spec 003: usage limits for a public site (rate limits, queue, input size, own key),
+   then deployment on an Oracle Always Free ARM VM.
+4. Nice to have: compare several models on the same input.
 
 ## Conventions
 - Keep core modules free of UI imports; `app.py` stays thin.
 - New providers = one `Provider(...)` entry; must be OpenAI-compatible.
 - Tests must not need network or keys (mock `openai` via `sys.modules`, see `tests/test_streaming.py`).
 - Ruff: line length 100, E501 ignored, `ruff format` for code.
-- Execution of generated code stays local-only by default (127.0.0.1).
+- The app binds to 127.0.0.1 by default; executed code runs only inside the Docker sandbox,
+  with no unsandboxed fallback.
+- On Windows, js2cpp runs inside WSL2; native Windows is not supported.
 
 ## Workflow
 - `docs/constitution.md` holds the non-negotiable principles; read it before any change.
