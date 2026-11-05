@@ -85,9 +85,10 @@ The `timeout` and `compile_timeout` parameters of `run_js`/`run_cpp` stay, and o
 
   | Evidence | Limit shown |
   |---|---|
-  | `.rc` missing (the wrapper was killed by `timeout`) | `time` |
+  | `.rc` missing, exit 153 and a file in the work dir reached the `fsize` cap (stderr flood: `sh` dies writing its own message into the capped `.stderr`) | `file size` |
+  | `.rc` missing otherwise (the wrapper was killed by `timeout`) | `time` |
   | exit code 0 | `None` |
-  | `memory.oom_kill` > 0, or stderr has V8's `heap out of memory` | `memory` |
+  | `memory.oom_kill` > 0, or exit 134 with V8's `heap out of memory` in stderr | `memory` |
   | `pids.max` > 0 | `processes` |
   | exit 153 (SIGXFSZ) and a file in the work dir reached the `fsize` cap | `file size` |
   | exit 152 (SIGXCPU) and `seconds` ≥ `cpu` − 1 | `time` |

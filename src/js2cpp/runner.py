@@ -155,15 +155,18 @@ def limit_for(
     limits: Limits,
     largest_file: int,
 ) -> str | None:
+    at_cap = largest_file >= limits.fsize_mib * MIB
     if not finished:
-        return "time"
+        return "file size" if returncode == 153 and at_cap else "time"
     if returncode == 0:
         return None
-    if events.get("memory.oom_kill", 0) > 0 or "heap out of memory" in stderr:
+    if events.get("memory.oom_kill", 0) > 0 or (
+        returncode == 134 and "heap out of memory" in stderr
+    ):
         return "memory"
     if events.get("pids.max", 0) > 0:
         return "processes"
-    if returncode == 153 and largest_file >= limits.fsize_mib * MIB:
+    if returncode == 153 and at_cap:
         return "file size"
     if returncode == 152 and seconds >= limits.cpu - 1:
         return "time"

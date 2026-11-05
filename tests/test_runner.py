@@ -177,8 +177,25 @@ int main(){ std::vector<std::vector<char>> keep; for(int i=0;i<64;i++) keep.empl
 def test_endless_output_is_stopped_and_clipped():
     src = '#include <cstdio>\nint main(){ for(;;) std::fputs("0123456789abcdef\\n", stdout); }\n'
     _, res = runner.run_cpp(src, timeout=5)
-    assert res is not None and not res.ok and res.limit in ("file size", "time")
+    assert res is not None and not res.ok and res.limit == "file size"
     assert len(res.stdout) <= runner.MAX_OUTPUT + 100
+
+
+@needs_sandbox
+def test_cpp_stderr_flood_reports_file_size():
+    src = """#include <cstdio>
+#include <vector>
+int main(){ std::vector<char> b(65536, 'x'); for(;;) std::fwrite(b.data(), 1, b.size(), stderr); }
+"""
+    _, res = runner.run_cpp(src, timeout=5)
+    assert res is not None and not res.ok and res.limit == "file size", res.summary()
+    assert len(res.stderr) <= runner.MAX_OUTPUT + 100
+
+
+@needs_sandbox
+def test_js_stderr_flood_reports_file_size():
+    res = runner.run_js('const s = "x".repeat(65536); for (;;) process.stderr.write(s);', timeout=5)
+    assert not res.ok and res.limit == "file size", res.summary()
 
 
 @needs_sandbox
@@ -295,6 +312,9 @@ CAP = runner.RUN_LIMITS.fsize_mib * 1024 * 1024
     ("code", "finished", "events", "stderr", "seconds", "largest", "limit"),
     [
         (124, False, {}, "", 10.0, 0, "time"),
+        (153, False, {}, "", 0.1, CAP, "file size"),
+        (153, False, {}, "", 10.0, 10, "time"),
+        (1, True, {}, "heap out of memory", 0.1, 0, None),
         (137, False, {}, "", 11.0, 0, "time"),
         (0, True, {"memory.oom_kill": 1, "pids.max": 2}, "", 0.1, 0, None),
         (137, True, {"memory.oom_kill": 1}, "", 0.5, 0, "memory"),

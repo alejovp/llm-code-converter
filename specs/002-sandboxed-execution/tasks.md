@@ -44,6 +44,11 @@ three small FR-9/FR-10 gaps; the plan was corrected and these tasks fix them.
 - [x] **T12. Setup messages: tests, then `--pull never` in `docker_args`, the `permission denied` message in `sandbox_problem_from`, and a README line for Linux docker-group membership.** FR-9, FR-10, NFR-5
   - Done when: `docker_args` tests assert `--pull never` right before the image, `sandbox_problem_from` returns the docker-group message for a `permission denied` error, and the README Quick start mentions the docker group on Linux.
 
+Validation round 2 (sdd-reviewer, 2026-11-05) found a stderr flood reported as `time`.
+
+- [x] **T13. File-size stops via stderr and a stricter heap rule: tests, then `limit_for` checks the `fsize` cap before falling back to `time` when `.rc` is missing, and counts V8's `heap out of memory` only with exit 134.** FR-8, FR-11
+  - Done when: unit rows cover an unfinished exit 153 with a file at the cap → `file size` and `heap out of memory` with exit 1 → `None`; `needs_sandbox` tests show stdout, C++ stderr and JS stderr floods all report exactly `file size`; the full suite passes.
+
 ## T10 results (2026-11-05, macOS on Apple Silicon, Docker 29.9.2 linux/arm64)
 NFR-1, median of 10 hello-world runs, seconds (host → sandbox):
 

@@ -7,13 +7,14 @@ longer adds value.
 
 - v1 working: paste JS, pick a free LLM, stream the C++ conversion; Compile & run runs both
 programs with the same stdin and compares stdout. Providers: OpenRouter, Groq, Gemini, Ollama.
-156 tests pass (sandbox tests need Docker). SDD with `docs/constitution.md` (6 principles).
+161 tests pass (sandbox tests need Docker). SDD with `docs/constitution.md` (6 principles).
 - Spec 001 (UI layout and button states): validated 2026-11-05 on
 `feat/ui-layout-and-button-states`, pushed; PR/merge is the user's call. Accepted limits:
 Stop waits for a reasoning model's first content (~58s); Provider/Model truncate just above 480px.
 - Spec 002 (sandboxed execution): T1-T10 implemented 2026-11-05 on `feat/sandbox-spec`,
-pushed; validation round 1 fixed (T11-T12), round 2 pending. One throwaway Docker container per step
-from local image `js2cpp-sandbox:1`. Rerun the T10 checks on the Oracle VM when deploying.
+pushed; validation rounds 1-2 fixed (T11-T13), round 3 pending. One throwaway Docker container per step
+from local image `js2cpp-sandbox:1`. On the Oracle VM: rerun T10 checks, confirm cgroup v2
+(limit names need it; v1 shows only exit codes).
 - Agents: sdd-coordinator, sdd-planner, sdd-implementer, sdd-reviewer; skills sdd, feature.
 
 ## Decisions (and why)
