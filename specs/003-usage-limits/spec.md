@@ -1,5 +1,5 @@
 # Spec 003 — Usage limits
-Status: draft
+Status: approved
 
 ## Context and objective
 js2cpp is going to be hosted publicly. Every conversion uses the operator's free provider
@@ -113,10 +113,7 @@ Messages:
 - Locally (loopback), 25 conversions in an hour are not refused; with a public address,
   the 21st conversion in an hour from one visitor is refused with the hourly-limit message.
 
-## Open questions
-- [NEEDS CLARIFICATION] Are the values in the limits table acceptable?
-- [NEEDS CLARIFICATION] Public mode turns on automatically for a non-loopback address
-  (proposed). Alternative: an explicit setting.
-- [NEEDS CLARIFICATION] Constitution principle 5 says "the app binds to 127.0.0.1".
-  Proposed amendment: "binds to 127.0.0.1 by default; a public address is allowed only with
-  the sandbox (Spec 002) and usage limits (Spec 003)".
+## Decisions
+- 2026-11-05: the limits table is approved as written; public mode turns on automatically
+  for a non-loopback address; constitution principle 5 amended to allow a public address
+  only with the sandbox (Spec 002) and these usage limits.
