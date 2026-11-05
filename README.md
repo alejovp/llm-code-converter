@@ -27,6 +27,9 @@ sandbox image once:
 docker build -t js2cpp-sandbox:1 sandbox/
 ```
 
+On Linux, your user must be in the `docker` group
+(`sudo usermod -aG docker $USER`, then log in again).
+
 ```bash
 cp .env.example .env          # add at least one free API key
 uv run js2cpp
