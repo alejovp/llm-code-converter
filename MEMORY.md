@@ -15,6 +15,9 @@ and tasks approved 2026-11-04; implemented and validated (all 14 FRs pass) 2026-
 `feat/ui-layout-and-button-states`, pushed; PR/merge is the user's call.
 - Known limitations (accepted): Stop waits for the model's first content with reasoning models
 (~58s seen); Provider/Model values truncate just above 480px.
+- Spec 002 (sandboxed execution, `specs/002-sandboxed-execution/`): draft 2026-11-05 on
+branch `feat/sandbox-spec`, awaiting approval. Target: public deploy on an Oracle Always Free
+ARM VM with nsjail. Usage limits for the public site split out as Spec 003.
 - Agents: sdd-coordinator, sdd-planner, sdd-implementer, sdd-reviewer; skills sdd, feature.
 
 ## Decisions (and why)
