@@ -29,8 +29,26 @@ ends with `uv run pytest` green and `uv run ruff check . && uv run ruff format .
 - [x] **T8. App: tests, then the `Sandbox unavailable` rule in `build_verdict`, Compile & run visible only when `sandbox_problem()` is `None`, startup message in `main()`; existing app tests patch `sandbox_problem`.** FR-9, FR-10
   - Done when: tests show a `setup` result in any of compile, JS or C++ gives `warn` / `Sandbox unavailable` with its message, other verdicts unchanged; `build_ui` hides the button when `sandbox_problem` returns a message and shows it when `None`; `main()` prints `Compile & run is disabled: <message>` (launch monkeypatched); no app test calls Docker; all pass.
 
-- [ ] **T9. Docs: README requirements and security note (Docker + `docker build -t js2cpp-sandbox:1 sandbox/`), `.env.example` comment on `JS2CPP_ALLOW_EXEC`, `AGENTS.md` module map, commands and test count.** NFR-5
+- [x] **T9. Docs: README requirements and security note (Docker + `docker build -t js2cpp-sandbox:1 sandbox/`), `.env.example` comment on `JS2CPP_ALLOW_EXEC`, `AGENTS.md` module map, commands and test count.** NFR-5
   - Done when: README Quick start lists exactly one install (Docker) and one setup command for Compile & run, no doc mentions `CXX`, `bun`, the warm-up run or host `g++`/`node` as requirements, the README says Windows users run js2cpp inside WSL2 with Docker Desktop's WSL integration, and `AGENTS.md` matches the new runner.
 
-- [ ] **T10. Manual checks on this Mac: NFR-1 timing (median of 10 hello-world runs per step, sandbox vs plain `g++`/`node`), UI examples in the running app give the same verdict as before, app with Docker stopped shows the startup message and no Compile & run.** NFR-1, FR-9, completion criteria
+- [x] **T10. Manual checks on this Mac: NFR-1 timing (median of 10 hello-world runs per step, sandbox vs plain `g++`/`node`), UI examples in the running app give the same verdict as before, app with Docker stopped shows the startup message and no Compile & run.** NFR-1, FR-9, completion criteria
   - Done when: results are recorded below this list with numbers; the Oracle VM run of the same checks is recorded later, in the deployment work.
+
+## T10 results (2026-11-05, macOS on Apple Silicon, Docker 29.9.2 linux/arm64)
+NFR-1, median of 10 hello-world runs, seconds (host → sandbox):
+
+| Step | Host | Sandbox | Overhead |
+|---|---|---|---|
+| JS run | 0.019 | 0.120 | +0.10 |
+| C++ compile | 0.233 | 0.204 | −0.03 |
+| C++ run | 0.003 | 0.087 | +0.08 |
+
+All within the 1.5 s macOS budget. The UI examples: the four `EXAMPLES` give the same stdout
+in the sandbox (Node 20.19) as with host Node 24.21, so their verdicts are unchanged.
+The C++ side needs a model's conversion and is covered by the C++ tests. With
+`DOCKER_HOST` pointing at a missing socket, `uv run js2cpp` prints
+`Compile & run is disabled: Docker is not running. Start it and restart js2cpp.`, the
+page config has Compile & run `visible: false`, and `run_js` returns a `setup` result.
+Limits seen firing: endless output → `file size` (exit 153) after 0.06 s; endless loop
+→ `time` (exit 124).
