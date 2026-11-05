@@ -1,8 +1,9 @@
 """Compile the generated C++ and run both programs to check they agree.
 
-This executes code produced by an LLM on your machine. It's meant for a local
-dev tool: the app binds to 127.0.0.1 by default, and execution can be turned
-off with JS2CPP_ALLOW_EXEC=0.
+Code written by an LLM or pasted by a user runs only inside a throwaway Docker
+container per step (image js2cpp-sandbox:1), with no network, no host files,
+no environment from the app, and time, memory, process and file-size limits.
+Execution can be turned off with JS2CPP_ALLOW_EXEC=0.
 """
 
 from __future__ import annotations
