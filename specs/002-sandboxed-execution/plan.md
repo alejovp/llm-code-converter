@@ -29,17 +29,19 @@ toolchain (`g++`, `clang++`, `node`, `bun`) is no longer used.
 SANDBOX_IMAGE = "js2cpp-sandbox:1"
 BUILD_HINT = "docker build -t js2cpp-sandbox:1 sandbox/"
 
+
 @dataclass(frozen=True)
 class Limits:
-    wall: int        # seconds
-    cpu: int         # seconds
+    wall: int  # seconds
+    cpu: int  # seconds
     memory_mib: int
     pids: int
     fsize_mib: int
 
-JS_LIMITS      = Limits(wall=10, cpu=10, memory_mib=512,  pids=32, fsize_mib=16)
+
+JS_LIMITS = Limits(wall=10, cpu=10, memory_mib=512, pids=32, fsize_mib=16)
 COMPILE_LIMITS = Limits(wall=60, cpu=60, memory_mib=1024, pids=32, fsize_mib=64)
-RUN_LIMITS     = Limits(wall=10, cpu=10, memory_mib=256,  pids=16, fsize_mib=16)
+RUN_LIMITS = Limits(wall=10, cpu=10, memory_mib=256, pids=16, fsize_mib=16)
 ```
 The `timeout` and `compile_timeout` parameters of `run_js`/`run_cpp` stay, and override only
 `wall` (and `cpu`, kept equal), so the existing tests and the app keep their signatures.
@@ -58,6 +60,7 @@ The `timeout` and `compile_timeout` parameters of `run_js`/`run_cpp` stay, and o
     --ulimit cpu=<cpu>:<cpu+1>           # FR-7, SIGXCPU at soft limit
     --ulimit fsize=<bytes>:<bytes>       # FR-7
     --cpus 1                             # fair share between users (US-2)
+    --pull never                         # FR-10: a removed image fails clearly, no pull
     js2cpp-sandbox:1
   ```
   Docker's PID namespace gives FR-5 with no extra flag.
@@ -65,32 +68,40 @@ The `timeout` and `compile_timeout` parameters of `run_js`/`run_cpp` stay, and o
   ```
   env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/work LANG=C.UTF-8      # FR-2
     timeout -s TERM -k 1 <wall>                                         # wall limit
-    sh -c 's=$(date +%s%N); "$@" >.stdout 2>.stderr; rc=$?;
-           echo $(( $(date +%s%N) - s )) >.ns; exit $rc' sh <cmd...>
+    sh -c 'unset PWD; s=$(date +%s%N); "$@" >.stdout 2>.stderr; rc=$?;
+           e=$(date +%s%N); echo $rc >.rc;
+           { <memory.events and pids.events, read with builtins> } >.events;
+           echo $((e - s)) >.ns; exit $rc' sh <cmd...>
   ```
-  `env -i` also drops the `HOSTNAME` variable Docker always sets. `timeout` signals the
-  whole process group and exits 124 when the limit fires (with `-s KILL` it would exit 137
-  and look like an out-of-memory kill); `-k 1` adds a KILL for programs that ignore TERM.
-- `limit_from_returncode(rc) -> str | None` (FR-8):
+  `env -i` also drops the `HOSTNAME` variable Docker always sets; `unset PWD` drops the one
+  `sh` exports. `timeout` signals the whole process group; `-k 1` adds a KILL for programs
+  that ignore TERM. `.rc` and `.events` are written with shell builtins only (`echo`,
+  `while read`), so they are recorded even when the process limit blocks every new process.
+  `.events` holds the step's cgroup counters prefixed `memory.` and `pids.`.
+- `parse_events(text) -> dict[str, int]`: `"memory.oom_kill 1"` lines to a dict.
+- `limit_for(returncode, finished, events, stderr, seconds, limits, largest_file) -> str | None`
+  (FR-8, FR-11). The exit code alone never names a limit: a program may exit with any code
+  itself, and such a program finished within the limits (FR-11). First match wins:
 
-  | Exit code | Meaning | Limit shown |
-  |---|---|---|
-  | 124 | `timeout` fired | `time` |
-  | 137 | SIGKILL, the kernel's out-of-memory kill | `memory` |
-  | 152 | SIGXCPU | `time` (CPU) |
-  | 153 | SIGXFSZ | `file size` |
-  | other | | `None` |
-
-  The process limit cannot be read from the exit code (a failed `fork` just returns an
-  error to the program), so it falls under FR-8's "when it can be determined": the
-  program's own error text is shown as usual.
+  | Evidence | Limit shown |
+  |---|---|
+  | `.rc` missing (the wrapper was killed by `timeout`) | `time` |
+  | exit code 0 | `None` |
+  | `memory.oom_kill` > 0, or stderr has V8's `heap out of memory` | `memory` |
+  | `pids.max` > 0 | `processes` |
+  | exit 153 (SIGXFSZ) and a file in the work dir reached the `fsize` cap | `file size` |
+  | exit 152 (SIGXCPU) and `seconds` ≥ `cpu` − 1 | `time` |
+  | exit > 128 (killed by a signal) and `memory.max` > 0 | `sandbox` (generic) |
+  | anything else | `None` |
 - `sandbox_problem_from(docker_path, returncode, stderr) -> str | None` (FR-9): maps the
   result of `docker image inspect js2cpp-sandbox:1` to `None` or one of:
 
   | Condition | Message |
   |---|---|
   | `docker` not on `PATH` | `Docker is not installed. Install Docker Desktop, OrbStack or Docker Engine, then run: <BUILD_HINT>` |
-  | stderr mentions the daemon (`Cannot connect`, `failed to connect`, `daemon`) | `Docker is not running. Start it and restart js2cpp.` |
+  | stderr has `permission denied` (Linux user outside the `docker` group) | `Docker is installed but your user cannot use it. On Linux, run: sudo usermod -aG docker $USER, log in again, then run: <BUILD_HINT>` |
+  | stderr has `no such image` | `The sandbox image is missing. Run: <BUILD_HINT>` |
+  | stderr has `cannot connect`, `failed to connect` or `daemon running` | `Docker is not running. Start it and restart js2cpp.` |
   | any other non-zero code | `The sandbox image is missing. Run: <BUILD_HINT>` |
 
 ## Effectful functions
@@ -103,11 +114,13 @@ The `timeout` and `compile_timeout` parameters of `run_js`/`run_cpp` stay, and o
      Only Docker's own messages reach this stdout/stderr; the program's go to files.
   3. On the outer timeout: `docker kill <name>` (ignore errors), return a setup result
      `"The sandbox did not respond."` (FR-10).
-  4. If `docker` is missing (`FileNotFoundError`) or the code is 125 (Docker could not start
-     the container): return a setup result with Docker's stderr (FR-10).
+  4. If `docker` is missing (`FileNotFoundError`), or neither `.stdout` nor `.rc` exists (the
+     wrapper never ran: Docker exits 125 when it cannot start the container and 1 when the
+     daemon is down): return a setup result with Docker's stderr (FR-10).
   5. Otherwise read `.stdout` and `.stderr` from `workdir`, only the first `MAX_OUTPUT + 1`
-     characters, clip as today; `seconds` = `.ns` / 1e9 if the file exists, else the
-     measured wall time; `limit = limit_from_returncode(rc)`.
+     characters, clip as today; `seconds` = `.ns` / 1e9 if positive, else the measured wall
+     time; `limit = limit_for(...)` with `finished` = `.rc` exists, the parsed `.events`, and
+     the largest file size in `workdir`.
 - `run_js(code, stdin, timeout)`: new temp dir → `main.js` → `_exec(["node", "main.js"], …, JS_LIMITS)`.
 - `run_cpp(code, stdin, std, timeout, compile_timeout)`:
   1. temp dir A → `main.cpp` → `_exec(["g++", f"-std={std}", "-O2", "-Wall", "-o", "main", "main.cpp"], …, COMPILE_LIMITS)`.
@@ -115,9 +128,8 @@ The `timeout` and `compile_timeout` parameters of `run_js`/`run_cpp` stay, and o
      A separate directory keeps FR-4's "other steps' directories are not visible": the run
      never sees the source or the compiler's files.
 - `RunResult` gains `limit: str | None = None`; `summary()` returns
-  `"<stage> stopped by the sandbox: <limit> limit after <s>s"` when `limit` is set. Every exit
-  code that can only come from the sandbox maps to a named limit, so FR-8's generic text is
-  never needed. Output panels and the JS verdict detail already use `summary()`, so FR-8 reaches
+  `"<stage> stopped by the sandbox: <limit> limit after <s>s"` for a named limit and
+  `"<stage> stopped by a sandbox limit after <s>s"` for `sandbox`. Output panels and the JS verdict detail already use `summary()`, so FR-8 reaches
   the UI with no other change.
 
 ## app.py
@@ -138,7 +150,8 @@ The `timeout` and `compile_timeout` parameters of `run_js`/`run_cpp` stay, and o
 | Program output to files + file-size limit | Capturing the program's stdout through Docker | An endless printer would fill the app's memory before the 20k clip; the file is capped at the step's `fsize`. |
 | Run time measured inside the container | Wall time around `docker run` | Container start (~0.3–1 s) would swamp the JS vs C++ times in the verdict. |
 | Drop the untimed warm-up run | Keep it | It worked around macOS's first-launch check; the binary now runs on Linux inside the container, and the warm-up would cost one more container start. |
-| Exit-code table for FR-8 | `docker inspect` of the stopped container | `--rm` removes it; keeping containers adds cleanup work for no extra precision. |
+| FR-8 from `.rc` plus the cgroup counters (`memory.events`, `pids.events`) | Exit codes alone (first version) | Validation found programs exiting with 124/137/152/153 on their own were reported as limits (breaks FR-11), and process or V8-heap stops named no limit. The kernel's counters say which limit fired. |
+| Read the counters inside the container | `docker inspect` of the stopped container | `--rm` removes it, and `inspect` only reports `OOMKilled`, not the process limit. |
 | Check the sandbox once at startup | Check on every click | FR-9 asks for startup; FR-10 already covers Docker failing later. |
 
 ## Test strategy (`uv run pytest`)
@@ -147,8 +160,9 @@ Always run (no Docker needed, NFR-3):
   is `<workdir>:/work`; no `--privileged`, no `--network host`, no `-e`.
 - `inner_command`: starts with `env -i` and exactly the three allowed variables; contains
   `timeout -s TERM -k 1 <wall>`.
-- `limit_from_returncode`: every table row, plus 0, 1 and 139 (segfault) → `None`.
-- `sandbox_problem_from`: the three messages and `None`.
+- `parse_events` and `limit_for`: every table row, plus a finished program exiting 124,
+  137, 152 or 153 with no counters → `None`.
+- `sandbox_problem_from`: the four messages and `None`.
 - `_exec` with `subprocess.run` monkeypatched: code 125 → setup result; `FileNotFoundError`
   → setup result; `TimeoutExpired` → `docker kill <name>` called and setup result; normal
   exit → stdout/stderr read from the files and clipped, `seconds` from `.ns`.

@@ -24,11 +24,15 @@ SANDBOX_IMAGE = "js2cpp-sandbox:1"
 BUILD_HINT = "docker build -t js2cpp-sandbox:1 sandbox/"
 ALLOWED_ENV = ["PATH=/usr/local/bin:/usr/bin:/bin", "HOME=/work", "LANG=C.UTF-8"]
 WRAPPER = (
-    'unset PWD; s=$(date +%s%N); "$@" >.stdout 2>.stderr; rc=$?; '
-    "echo $(( $(date +%s%N) - s )) >.ns; exit $rc"
+    'unset PWD; s=$(date +%s%N); "$@" >.stdout 2>.stderr; rc=$?; e=$(date +%s%N); '
+    "echo $rc >.rc; "
+    '{ while read k v; do echo "memory.$k $v"; done </sys/fs/cgroup/memory.events; '
+    'while read k v; do echo "pids.$k $v"; done </sys/fs/cgroup/pids.events; } '
+    ">.events 2>/dev/null; "
+    '[ -n "$e" ] && echo $((e - s)) >.ns; exit $rc'
 )
 NOT_RESPONDING = "The sandbox did not respond."
-LIMIT_CODES = {124: "time", 137: "memory", 152: "time", 153: "file size"}
+MIB = 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -58,6 +62,8 @@ class RunResult:
     def summary(self) -> str:
         if self.stage == "setup":
             return self.stderr
+        if self.limit == "sandbox":
+            return f"{self.stage} stopped by a sandbox limit after {self.seconds:.2f}s"
         if self.limit:
             return (
                 f"{self.stage} stopped by the sandbox: {self.limit} limit after {self.seconds:.2f}s"
@@ -72,7 +78,7 @@ def execution_allowed() -> bool:
 
 def docker_args(limits: Limits, workdir: str | Path, name: str, uid: int, gid: int) -> list[str]:
     memory = f"{limits.memory_mib}m"
-    fsize = limits.fsize_mib * 1024 * 1024
+    fsize = limits.fsize_mib * MIB
     return [
         "run",
         "--rm",
@@ -106,6 +112,8 @@ def docker_args(limits: Limits, workdir: str | Path, name: str, uid: int, gid: i
         f"fsize={fsize}:{fsize}",
         "--cpus",
         "1",
+        "--pull",
+        "never",
         SANDBOX_IMAGE,
     ]
 
@@ -129,8 +137,39 @@ def inner_command(cmd: list[str], wall: int) -> list[str]:
     ]
 
 
-def limit_from_returncode(returncode: int | None) -> str | None:
-    return LIMIT_CODES.get(returncode) if returncode is not None else None
+def parse_events(text: str) -> dict[str, int]:
+    events = {}
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1].isdigit():
+            events[parts[0]] = int(parts[1])
+    return events
+
+
+def limit_for(
+    returncode: int | None,
+    finished: bool,
+    events: dict[str, int],
+    stderr: str,
+    seconds: float,
+    limits: Limits,
+    largest_file: int,
+) -> str | None:
+    if not finished:
+        return "time"
+    if returncode == 0:
+        return None
+    if events.get("memory.oom_kill", 0) > 0 or "heap out of memory" in stderr:
+        return "memory"
+    if events.get("pids.max", 0) > 0:
+        return "processes"
+    if returncode == 153 and largest_file >= limits.fsize_mib * MIB:
+        return "file size"
+    if returncode == 152 and seconds >= limits.cpu - 1:
+        return "time"
+    if returncode is not None and returncode > 128 and events.get("memory.max", 0) > 0:
+        return "sandbox"
+    return None
 
 
 def sandbox_problem_from(docker_path: str | None, returncode: int, stderr: str) -> str | None:
@@ -142,6 +181,11 @@ def sandbox_problem_from(docker_path: str | None, returncode: int, stderr: str) 
     if returncode == 0:
         return None
     low = stderr.lower()
+    if "permission denied" in low:
+        return (
+            "Docker is installed but your user cannot use it. On Linux, run: "
+            f"sudo usermod -aG docker $USER, log in again, then run: {BUILD_HINT}"
+        )
     if "no such image" not in low and any(
         key in low for key in ("cannot connect", "failed to connect", "daemon running")
     ):
@@ -172,11 +216,25 @@ def _read(path: Path) -> str:
         return _clip(f.read(MAX_OUTPUT + 1))
 
 
+def _read_small(path: Path) -> str:
+    try:
+        with path.open(encoding="utf-8", errors="replace") as f:
+            return f.read(4096)
+    except OSError:
+        return ""
+
+
 def _inner_seconds(workdir: Path) -> float | None:
     try:
-        return int(Path(workdir, ".ns").read_text().strip()) / 1e9
-    except (OSError, ValueError):
+        ns = int(_read_small(workdir / ".ns").strip())
+    except ValueError:
         return None
+    return ns / 1e9 if ns > 0 else None
+
+
+def _largest_file(workdir: Path) -> int:
+    sizes = [p.stat().st_size for p in workdir.iterdir() if p.is_file()]
+    return max(sizes, default=0)
 
 
 def _exec(
@@ -203,19 +261,32 @@ def _exec(
             pass
         return RunResult(False, stderr=NOT_RESPONDING, stage="setup")
     wall = time.perf_counter() - start
-    out_path = workdir / ".stdout"
-    if not out_path.exists():
+    out_path, err_path, rc_path = workdir / ".stdout", workdir / ".stderr", workdir / ".rc"
+    finished = rc_path.exists()
+    if not out_path.exists() and not finished:
         message = proc.stderr.strip() or "Docker could not start the sandbox."
         return RunResult(False, stderr=message, returncode=proc.returncode, stage="setup")
-    err_path = workdir / ".stderr"
+    stderr = _read(err_path) if err_path.exists() else ""
+    seconds = _inner_seconds(workdir) or wall
+    rc_text = _read_small(rc_path).strip()
+    returncode = int(rc_text) if rc_text.isdigit() else proc.returncode
+    limit = limit_for(
+        returncode,
+        finished,
+        parse_events(_read_small(workdir / ".events")),
+        stderr,
+        seconds,
+        limits,
+        _largest_file(workdir),
+    )
     return RunResult(
-        proc.returncode == 0,
-        _read(out_path),
-        _read(err_path) if err_path.exists() else "",
-        proc.returncode,
-        _inner_seconds(workdir) or wall,
+        returncode == 0,
+        _read(out_path) if out_path.exists() else "",
+        stderr,
+        returncode,
+        seconds,
         stage,
-        limit_from_returncode(proc.returncode),
+        limit,
     )
 
 

@@ -35,6 +35,15 @@ ends with `uv run pytest` green and `uv run ruff check . && uv run ruff format .
 - [x] **T10. Manual checks on this Mac: NFR-1 timing (median of 10 hello-world runs per step, sandbox vs plain `g++`/`node`), UI examples in the running app give the same verdict as before, app with Docker stopped shows the startup message and no Compile & run.** NFR-1, FR-9, completion criteria
   - Done when: results are recorded below this list with numbers; the Oracle VM run of the same checks is recorded later, in the deployment work.
 
+Validation round 1 (sdd-reviewer, 2026-11-05) found two blocking issues in FR-8/FR-11 and
+three small FR-9/FR-10 gaps; the plan was corrected and these tasks fix them.
+
+- [x] **T11. Limit detection from evidence: tests, then the wrapper writes `.rc` and `.events` with builtins, `parse_events`, `limit_for` (replaces `limit_from_returncode`), generic `sandbox` summary, setup only when neither `.stdout` nor `.rc` exists.** FR-8, FR-10, FR-11
+  - Done when: unit tests cover every row of the plan's `limit_for` table and finished exits 124/137/152/153 → `None`; `needs_sandbox` tests show `process.exit(124)`, `process.exit(137)` and C++ `return 153;` report `failed (exit N)` with no limit, 100 node worker threads report `processes`, a node heap blow-up reports `memory`, and a program that deletes `.stdout` is not a setup error; the existing limit tests still pass.
+
+- [x] **T12. Setup messages: tests, then `--pull never` in `docker_args`, the `permission denied` message in `sandbox_problem_from`, and a README line for Linux docker-group membership.** FR-9, FR-10, NFR-5
+  - Done when: `docker_args` tests assert `--pull never` right before the image, `sandbox_problem_from` returns the docker-group message for a `permission denied` error, and the README Quick start mentions the docker group on Linux.
+
 ## T10 results (2026-11-05, macOS on Apple Silicon, Docker 29.9.2 linux/arm64)
 NFR-1, median of 10 hello-world runs, seconds (host → sandbox):
 

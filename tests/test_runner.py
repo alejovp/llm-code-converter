@@ -189,6 +189,42 @@ def test_compiler_cannot_include_host_files():
     assert not comp.ok and "No such file" in comp.stderr
 
 
+@needs_sandbox
+@pytest.mark.parametrize("code", [124, 137])
+def test_js_exit_code_alone_is_not_a_limit(code):
+    res = runner.run_js(f"process.exit({code})")
+    assert res.limit is None and res.summary().startswith(f"run failed (exit {code})")
+
+
+@needs_sandbox
+def test_cpp_exit_153_is_not_a_limit():
+    _, res = runner.run_cpp("int main(){ return 153; }")
+    assert res is not None and res.limit is None and res.returncode == 153
+
+
+@needs_sandbox
+def test_thread_flood_reports_process_limit():
+    js = """
+const { Worker } = require("worker_threads");
+for (let i = 0; i < 100; i++) new Worker("setInterval(() => {}, 1000)", { eval: true });
+setTimeout(() => process.exit(0), 3000);
+"""
+    res = runner.run_js(js)
+    assert not res.ok and res.limit == "processes", res.summary()
+
+
+@needs_sandbox
+def test_js_heap_blowup_reports_memory():
+    res = runner.run_js("const a = []; for (;;) a.push(new Array(1e6).fill(1));")
+    assert not res.ok and res.limit == "memory", res.summary()
+
+
+@needs_sandbox
+def test_program_deleting_stdout_is_not_a_setup_error():
+    res = runner.run_js('require("fs").unlinkSync(".stdout"); console.log("x")')
+    assert res.stage == "run" and res.ok
+
+
 ALL_LIMITS = [runner.JS_LIMITS, runner.COMPILE_LIMITS, runner.RUN_LIMITS]
 
 
@@ -219,7 +255,7 @@ def test_docker_args_isolate_and_limit(limits):
         f"fsize={fsize}:{fsize}",
     ]
     assert flag_values(args, "--cpus") == ["1"]
-    assert args[-1] == runner.SANDBOX_IMAGE
+    assert args[-3:] == ["--pull", "never", runner.SANDBOX_IMAGE]
     assert "--privileged" not in args and "-e" not in args and "--env" not in args
 
 
@@ -247,25 +283,44 @@ def test_inner_command_clears_env_and_sets_wall_limit():
     assert cmd[-3:] == ["sh", "node", "main.js"]
 
 
+def test_parse_events():
+    text = "memory.max 3\nmemory.oom_kill 1\npids.max 0\n\nbad line here\n"
+    assert runner.parse_events(text) == {"memory.max": 3, "memory.oom_kill": 1, "pids.max": 0}
+
+
+CAP = runner.RUN_LIMITS.fsize_mib * 1024 * 1024
+
+
 @pytest.mark.parametrize(
-    ("code", "limit"),
+    ("code", "finished", "events", "stderr", "seconds", "largest", "limit"),
     [
-        (124, "time"),
-        (137, "memory"),
-        (152, "time"),
-        (153, "file size"),
-        (0, None),
-        (1, None),
-        (139, None),
+        (124, False, {}, "", 10.0, 0, "time"),
+        (137, False, {}, "", 11.0, 0, "time"),
+        (0, True, {"memory.oom_kill": 1, "pids.max": 2}, "", 0.1, 0, None),
+        (137, True, {"memory.oom_kill": 1}, "", 0.5, 0, "memory"),
+        (134, True, {}, "FATAL ERROR: JavaScript heap out of memory", 2.0, 0, "memory"),
+        (134, True, {"pids.max": 3}, "Resource temporarily unavailable", 0.2, 0, "processes"),
+        (153, True, {}, "", 0.1, CAP, "file size"),
+        (153, True, {}, "", 0.1, 10, None),
+        (152, True, {}, "", 9.5, 0, "time"),
+        (152, True, {}, "", 0.1, 0, None),
+        (139, True, {"memory.max": 4}, "", 0.3, 0, "sandbox"),
+        (124, True, {}, "", 0.1, 0, None),
+        (137, True, {}, "", 0.1, 0, None),
+        (139, True, {}, "", 0.1, 0, None),
+        (1, True, {}, "", 0.1, 0, None),
     ],
 )
-def test_limit_from_returncode(code, limit):
-    assert runner.limit_from_returncode(code) == limit
+def test_limit_for(code, finished, events, stderr, seconds, largest, limit):
+    got = runner.limit_for(code, finished, events, stderr, seconds, runner.RUN_LIMITS, largest)
+    assert got == limit
 
 
 def test_summary_names_the_limit():
     res = runner.RunResult(False, returncode=137, seconds=1.234, stage="run", limit="memory")
     assert res.summary() == "run stopped by the sandbox: memory limit after 1.23s"
+    generic = runner.RunResult(False, returncode=139, seconds=0.3, stage="run", limit="sandbox")
+    assert generic.summary() == "run stopped by a sandbox limit after 0.30s"
     plain = runner.RunResult(False, returncode=1, seconds=0.5, stage="run")
     assert plain.summary() == "run failed (exit 1) in 0.50s"
 
@@ -284,6 +339,13 @@ def test_sandbox_problem_from():
     missing = "Error response from daemon: No such image: js2cpp-sandbox:1"
     assert runner.sandbox_problem_from("/usr/bin/docker", 1, missing) == (
         f"The sandbox image is missing. Run: {hint}"
+    )
+    denied = (
+        "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock"
+    )
+    assert runner.sandbox_problem_from("/usr/bin/docker", 1, denied) == (
+        "Docker is installed but your user cannot use it. On Linux, run: "
+        f"sudo usermod -aG docker $USER, log in again, then run: {hint}"
     )
 
 
@@ -330,7 +392,10 @@ def exec_run(tmp_path):
 
 
 def test_exec_reads_output_files_and_inner_time(monkeypatch, tmp_path):
-    fake_docker(monkeypatch, files={".stdout": "x" * 30_000, ".stderr": "warn", ".ns": "250000000"})
+    fake_docker(
+        monkeypatch,
+        files={".stdout": "x" * 30_000, ".stderr": "warn", ".ns": "250000000", ".rc": "0"},
+    )
     res = exec_run(tmp_path)
     assert res.ok and res.returncode == 0 and res.stage == "run" and res.limit is None
     assert res.stdout.startswith("x" * runner.MAX_OUTPUT)
@@ -344,6 +409,28 @@ def test_exec_reports_limit_and_falls_back_to_wall_time(monkeypatch, tmp_path):
     res = exec_run(tmp_path)
     assert not res.ok and res.limit == "time" and res.stdout == "partial"
     assert 0 <= res.seconds < 5
+
+
+def test_exec_uses_events_and_ignores_bad_inner_time(monkeypatch, tmp_path):
+    fake_docker(
+        monkeypatch,
+        returncode=137,
+        files={".stdout": "", ".rc": "137", ".ns": "-5", ".events": "memory.oom_kill 1\n"},
+    )
+    res = exec_run(tmp_path)
+    assert res.limit == "memory" and 0 <= res.seconds < 5
+
+
+def test_exec_program_exit_code_alone_is_not_a_limit(monkeypatch, tmp_path):
+    fake_docker(monkeypatch, returncode=124, files={".stdout": "", ".rc": "124"})
+    res = exec_run(tmp_path)
+    assert res.limit is None and res.summary().startswith("run failed (exit 124)")
+
+
+def test_exec_deleted_stdout_is_not_a_setup_error(monkeypatch, tmp_path):
+    fake_docker(monkeypatch, returncode=0, files={".rc": "0"})
+    res = exec_run(tmp_path)
+    assert res.ok and res.stage == "run" and res.stdout == ""
 
 
 def test_exec_setup_error_when_wrapper_never_ran(monkeypatch, tmp_path):
