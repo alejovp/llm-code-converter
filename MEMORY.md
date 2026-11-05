@@ -7,13 +7,14 @@ longer adds value.
 
 - v1 working: paste JS, pick a free LLM, stream the C++ conversion; Compile & run runs both
 programs with the same stdin and compares stdout. Providers: OpenRouter, Groq, Gemini, Ollama.
-161 tests pass (sandbox tests need Docker). SDD with `docs/constitution.md` (6 principles).
+207 tests pass (sandbox tests need Docker). SDD with `docs/constitution.md` (6 principles).
 - Spec 001 (UI layout and button states): validated 2026-11-05 on
 `feat/ui-layout-and-button-states`, pushed; PR/merge is the user's call. Accepted limits:
 Stop waits for a reasoning model's first content (~58s); Provider/Model truncate just above 480px.
-- Spec 003 (usage limits, `specs/003-usage-limits/`): spec approved and plan written
-2026-11-05 on `feat/usage-limits`; plan approved, tasks.md (T1-T8) awaits approval. Constitution principle 5 amended
-(public address only with Specs 002 + 003). No own-key field (user decision).
+- Spec 003 (usage limits, `specs/003-usage-limits/`): T1-T8 implemented 2026-11-05 on
+`feat/usage-limits`, pushed; next is validation (sdd-reviewer). New `limits.py`; public mode =
+non-loopback `HOST`. Constitution principle 5 amended (public address only with Specs 002 +
+003). No own-key field (user decision).
 - Spec 002 (sandboxed execution): merged to master 2026-11-05 (PR #9). T1-T10 implemented on `feat/sandbox-spec`,
 pushed; validated by sdd-reviewer (round 3 APPROVED, all 11 FRs pass; Linux NFRs deferred to the VM). One throwaway Docker container per step
 from local image `js2cpp-sandbox:1`. On the Oracle VM: rerun T10 checks, confirm cgroup v2
@@ -45,6 +46,8 @@ contain "daemon", so detect setup failure by the wrapper's missing `.stdout`. `s
 - Fixed height: `lines == max_lines`, plus a scoped CSS height on gr.Code's `.cm-scroller`.
 - Pass system font stacks as plain strings to the theme, so no web fonts are fetched.
 - In Gradio 6.31 `.then` does not run after a `gr.Error`: also attach cleanup with `.failure`.
+- Gradio 6.31 shows a `gr.Error` from a `queue=False` step only as a bare "Error" (even with
+`show_error=True`): steps that refuse with a message must be queued (`concurrency_limit=None`).
 - Don't stop dev servers with a broad `pkill`: stop them by their own PID.
 - `.gradio-container` sizes to its content: set `width: 100%` with the max-width.
 - Gradio's `/cancel` waits for the job to end; a generator stops only at its next yield.
