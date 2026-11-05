@@ -113,6 +113,63 @@ def test_control_updates_order_and_values():
         assert "visible" not in update
 
 
+@pytest.fixture(autouse=True)
+def sandbox_ready(monkeypatch):
+    monkeypatch.setattr(runner, "sandbox_problem", lambda: None)
+
+
+SETUP = runner.RunResult(False, stderr="Docker is not running.", stage="setup")
+
+
+@pytest.mark.parametrize(
+    ("comp", "cpp_res", "js_res"),
+    [
+        (SETUP, None, None),
+        (runner.RunResult(True, stage="compile"), SETUP, runner.RunResult(True, stdout="1")),
+        (runner.RunResult(True, stage="compile"), runner.RunResult(True, stdout="1"), SETUP),
+    ],
+)
+def test_verdict_sandbox_unavailable(comp, cpp_res, js_res):
+    assert build_verdict(comp, cpp_res, js_res) == Verdict(
+        "warn", "Sandbox unavailable", "Docker is not running."
+    )
+
+
+def test_build_ui_hides_run_when_sandbox_unavailable(monkeypatch):
+    monkeypatch.setattr(app, "list_models", lambda _: pytest.fail("list_models called"))
+    monkeypatch.setattr(runner, "execution_allowed", lambda: True)
+    monkeypatch.setattr(runner, "sandbox_problem", lambda: "Docker is not running.")
+    run_btn = next(
+        b for b in walk(app.build_ui()) if isinstance(b, gr.Button) and b.value == "Compile & run"
+    )
+    assert run_btn.visible is False
+
+
+def test_build_ui_shows_run_when_sandbox_ready(monkeypatch):
+    monkeypatch.setattr(app, "list_models", lambda _: pytest.fail("list_models called"))
+    monkeypatch.setattr(runner, "execution_allowed", lambda: True)
+    run_btn = next(
+        b for b in walk(app.build_ui()) if isinstance(b, gr.Button) and b.value == "Compile & run"
+    )
+    assert run_btn.visible is True
+
+
+@pytest.mark.parametrize(("problem", "printed"), [("No Docker.", True), (None, False)])
+def test_main_prints_sandbox_problem(monkeypatch, capsys, problem, printed):
+    launched = []
+    monkeypatch.setattr(runner, "execution_allowed", lambda: True)
+    monkeypatch.setattr(runner, "sandbox_problem", lambda: problem)
+    monkeypatch.setattr(
+        app,
+        "build_ui",
+        lambda: NS(queue=lambda: NS(launch=lambda **kw: launched.append(kw))),
+    )
+    app.main()
+    out = capsys.readouterr().out
+    assert ("Compile & run is disabled: No Docker." in out) is printed
+    assert len(launched) == 1
+
+
 COMPILE_FAILED = (
     "See the compiler output. Paste the error into Extra instructions and convert again, "
     "or try another model."
