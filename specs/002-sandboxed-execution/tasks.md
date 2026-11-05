@@ -5,7 +5,7 @@ task. Code changes only in `sandbox/Dockerfile`, `src/js2cpp/runner.py`, `src/js
 ends with `uv run pytest` green and `uv run ruff check . && uv run ruff format .` clean.
 `needs_sandbox` tests run only when Docker is running and `js2cpp-sandbox:1` is built.
 
-- [ ] **T1. Sandbox image: `sandbox/Dockerfile` (`debian:trixie-slim`, apt `g++` and `nodejs`, `WORKDIR /work`, no extra `ENV`).** FR-4, NFR-2
+- [x] **T1. Sandbox image: `sandbox/Dockerfile` (`debian:trixie-slim`, apt `g++` and `nodejs`, `WORKDIR /work`, no extra `ENV`).** FR-4, NFR-2
   - Done when: `docker build -t js2cpp-sandbox:1 sandbox/` succeeds on this Mac (arm64), and `docker run --rm js2cpp-sandbox:1 sh -c 'g++ --version; node --version; env -i true && echo ok'` prints g++ 14.x, Node 20.x or later and `ok`.
 
 - [ ] **T2. Limits and command builders: tests, then `SANDBOX_IMAGE`, `BUILD_HINT`, `Limits`, `JS_LIMITS`, `COMPILE_LIMITS`, `RUN_LIMITS`, `docker_args`, `inner_command`.** FR-2, FR-3, FR-4, FR-5, FR-6, FR-7
@@ -30,7 +30,7 @@ ends with `uv run pytest` green and `uv run ruff check . && uv run ruff format .
   - Done when: tests show a `setup` result in any of compile, JS or C++ gives `warn` / `Sandbox unavailable` with its message, other verdicts unchanged; `build_ui` hides the button when `sandbox_problem` returns a message and shows it when `None`; `main()` prints `Compile & run is disabled: <message>` (launch monkeypatched); no app test calls Docker; all pass.
 
 - [ ] **T9. Docs: README requirements and security note (Docker + `docker build -t js2cpp-sandbox:1 sandbox/`), `.env.example` comment on `JS2CPP_ALLOW_EXEC`, `AGENTS.md` module map, commands and test count.** NFR-5
-  - Done when: README Quick start lists exactly one install (Docker) and one setup command for Compile & run, no doc mentions `CXX`, `bun`, the warm-up run or host `g++`/`node` as requirements, and `AGENTS.md` matches the new runner.
+  - Done when: README Quick start lists exactly one install (Docker) and one setup command for Compile & run, no doc mentions `CXX`, `bun`, the warm-up run or host `g++`/`node` as requirements, the README says Windows users run js2cpp inside WSL2 with Docker Desktop's WSL integration, and `AGENTS.md` matches the new runner.
 
 - [ ] **T10. Manual checks on this Mac: NFR-1 timing (median of 10 hello-world runs per step, sandbox vs plain `g++`/`node`), UI examples in the running app give the same verdict as before, app with Docker stopped shows the startup message and no Compile & run.** NFR-1, FR-9, completion criteria
   - Done when: results are recorded below this list with numbers; the Oracle VM run of the same checks is recorded later, in the deployment work.

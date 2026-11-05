@@ -106,7 +106,7 @@ Limits per step (proposed defaults; making them configurable is out of scope):
   bring-your-own key (planned as Spec 003).
 - Deployment: server setup, HTTPS, service manager.
 - Making the limit values configurable.
-- Windows.
+- Native Windows. WSL2 counts as Linux; the README points Windows users to it.
 - Login or access control.
 
 ## Completion criteria
