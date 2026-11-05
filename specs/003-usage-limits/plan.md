@@ -140,3 +140,53 @@ finish_convert(..., request) / finish(..., request):
 - Principle 5 amended 2026-11-05: public address only with Specs 002 and 003.
 - Principle 3: `limits.py` has no Gradio import.
 - Principle 1 / NFR-2: no new dependency.
+
+## Validation round 1 changes (FR-8, FR-10, FR-11)
+The reviewer showed that Gradio exposes every chained step as an API endpoint, so a script
+could call `/convert` or `/compile_and_run` directly and skip every check but FR-4, and that
+`/start_convert` alone could hold job slots until their TTL.
+
+- `JobSlots` stores `key -> Job(visitor, started_at, claimed)`.
+  - `acquire(key, visitor, now)` refuses when full.
+  - `claim(key, now) -> bool` is true once per admitted, unexpired, unclaimed job and marks
+    it claimed.
+  - `has_visitor(visitor, now)` tells whether a visitor holds an unfinished job.
+  - `release(key)` as before.
+- `admit(...)`: in public mode, before the hourly check, a visitor that already holds a job
+  of that action gets `ONE_AT_A_TIME[action]` (FR-11). Locally there is no such check, so
+  several tabs keep working.
+- `limits.claim(action, session, now) -> bool` (FR-10).
+- Work steps: `convert` and `compile_and_run` get `request: gr.Request = None`.
+  - Inside their `try`, first `size_problem(...)` again, then `limits.claim(...)`; on failure
+    they refuse with the size message or `NOT_STARTED` (FR-10). Either way nothing reaches the
+    provider or the sandbox.
+  - A `finally` calls `limits.finish(action, session)`, so a job frees its slot even when the
+    client never calls the finish step. The finish steps keep their release, which is
+    idempotent.
+- All six convert/run events (start, work, finish) get `api_visibility="private"`, so Gradio
+  doesn't publish or serve them as API endpoints. This is defence in depth; the server-side
+  claim is what enforces FR-10.
+- `JOB_TTL` becomes 900 s for both actions, so a job still waiting in a full queue (20 jobs
+  behind 4 conversions of up to 120 s, or behind 2 runs of up to 70 s) doesn't expire before
+  it starts.
+- `is_quota_error`: also true when `str(getattr(exc, "code", "")) == "429"`, which is how the
+  openai SDK reports an error sent inside an already-open stream (FR-8).
+- The hourly message says `1 minute` when `m == 1`.
+
+| Decision | Rejected | Why |
+|---|---|---|
+| Claim in the work step, server side | Only `api_visibility="private"` | Gradio's own guide says hidden is not disabled; a client mimicking the page can still send the event. The claim makes the limits hold whatever the client does. |
+| One unfinished job per visitor and action, public mode only | Releasing unclaimed slots sooner | It stops one IP from filling the queue with start-only calls, and it costs a real visitor nothing (the page already runs one action at a time). |
+| Release in the work step's `finally` | Only in the finish step | A direct client may never call the finish step. |
+
+Tests:
+- `claim` is true once, false for an unknown, expired or already claimed key.
+- `admit` returns `ONE_AT_A_TIME` in public mode and not locally.
+- `convert` and `compile_and_run` without a claim raise `gr.Error` with `NOT_STARTED`, and the
+  fake provider or runner is not called.
+- Oversized input sent straight to the work step is refused.
+- The work step frees the slot (also when `convert` is closed early).
+- Every convert/run event has `api_visibility == "private"`.
+- A code-`"429"` error maps to the quota message, and the singular minute.
+- In the browser: a normal Compile & run still works, and `/gradio_api/info` no longer lists
+  `/convert` or `/compile_and_run`.

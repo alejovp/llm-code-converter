@@ -58,7 +58,9 @@ Messages:
 | Input too large | `<Field> is too long: <n> characters, the limit is <max>.` |
 | Reply cut at the length limit | `The reply hit the length limit, so the code may be incomplete.` |
 | Queue full | `The site is busy. Try again in a minute.` |
-| Hourly limit reached | `You've reached <n> <conversions or runs> this hour. Try again in <m> minutes.` |
+| Hourly limit reached | `You've reached <n> <conversions or runs> this hour. Try again in <m> minutes.` (`1 minute` when `<m>` is 1) |
+| One job at a time | `You already have a <conversion or run> in progress. Wait for it to finish.` |
+| Not started from the page | `This request was not started from the page. Reload the page and try again.` |
 | Provider quota used up | `The free quota for <provider> is used up for now. Try another model or provider, or try again later.` |
 
 ## Functional requirements
@@ -79,9 +81,16 @@ Messages:
   old, rounded up.
 - FR-7: THE SYSTEM SHALL count an action against the visitor only when it starts; refused
   requests are not counted, and a conversion stopped with Stop still counts.
-- FR-8: IF the provider answers with a rate-limit or quota error (HTTP 429), THEN THE SYSTEM
-  SHALL show the provider-quota message instead of the provider's raw error.
+- FR-8: IF the provider answers with a rate-limit or quota error (HTTP 429, or a 429 error
+  code sent inside the reply stream), THEN THE SYSTEM SHALL show the provider-quota message
+  instead of the provider's raw error.
 - FR-9: WHEN the app starts in public mode, THE SYSTEM SHALL print the active limits once.
+- FR-10: THE SYSTEM SHALL reach the provider or the sandbox only for a job that passed FR-1,
+  FR-2, FR-5 and FR-6 and was counted under FR-7, and run each such job once, however the
+  request arrives (the page or a direct API call); IF a request skips those checks, THEN THE
+  SYSTEM SHALL refuse it with the not-started-from-the-page message.
+- FR-11: WHILE public mode is on, THE SYSTEM SHALL refuse a new action while the same visitor
+  already has an unfinished job of that action, with the one-job-at-a-time message.
 
 ## Non-functional requirements
 - NFR-1: Checking the limits adds at most 5 ms to a request, measured as the median of
@@ -99,6 +108,8 @@ Messages:
 - The limit is reached while a job is waiting: the waiting job still runs; only new requests
   are refused.
 - A provider error other than 429 is shown as today.
+- A script calls the work endpoint directly, or calls it twice after one admitted start:
+  refused with the not-started-from-the-page message, and nothing reaches the provider.
 
 ## Out of scope
 - Visitors entering their own API keys (decided against on 2026-11-05).
@@ -114,6 +125,9 @@ Messages:
   the 21st conversion in an hour from one visitor is refused with the hourly-limit message.
 
 ## Decisions
+- 2026-11-05 (validation round 1): FR-10 and FR-11 added after the reviewer showed that
+  direct API calls skipped every limit but FR-4, and that start-only calls could hold job
+  slots; FR-8 also covers a 429 sent inside the stream; "1 minute" singular.
 - 2026-11-05: the limits table is approved as written; public mode turns on automatically
   for a non-loopback address; constitution principle 5 amended to allow a public address
   only with the sandbox (Spec 002) and these usage limits.
