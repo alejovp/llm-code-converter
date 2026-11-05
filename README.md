@@ -104,18 +104,25 @@ quota and the server. They always apply:
 | Waiting per action, all visitors | 20 (then "The site is busy") |
 
 **Public mode** turns on by itself when `HOST` is not a loopback address (for
-example `HOST=0.0.0.0`). It adds hourly limits per visitor IP: **20
-conversions and 60 Compile & runs per rolling hour**, and the app prints the
-active limits at startup. Locally (the default `127.0.0.1`) there are no hourly
-limits. The counts are kept in memory and reset when the app restarts.
+example `HOST=0.0.0.0`). It adds limits per visitor IP: **20 conversions and
+60 Compile & runs per rolling hour**, and **one unfinished job of each kind at a
+time**. The app prints the active limits at startup. Locally (the default
+`127.0.0.1`) there are no per-visitor limits. The counts are kept in memory and
+reset when the app restarts.
 
-When a provider's free quota is used up (HTTP 429), the app says so and
-suggests another model or provider.
+Conversions and Compile & runs can only be started from the page. Their events
+are not published as API endpoints, and the server runs a job only if the page's
+start step admitted and counted it. A script calling the work step directly gets
+"This request was not started from the page."
+
+When a provider's free quota is used up (HTTP 429, also when the provider
+reports it inside the reply stream), the app says so and suggests another model
+or provider.
 
 Behind a reverse proxy on the same machine (for example Caddy), the visitor IP
 comes from the proxy's `X-Forwarded-For` header. Gradio's web server trusts
-that header only from addresses in `FORWARDED_ALLOW_IPS` (default
-`127.0.0.1`), so visitors can't fake their IP.
+that header only from addresses in `FORWARDED_ALLOW_IPS` (by default the
+loopback addresses), so visitors can't fake their IP.
 
 ## Development
 

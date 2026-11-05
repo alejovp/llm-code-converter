@@ -7,12 +7,13 @@ longer adds value.
 
 - v1 working: paste JS, pick a free LLM, stream the C++ conversion; Compile & run runs both
 programs with the same stdin and compares stdout. Providers: OpenRouter, Groq, Gemini, Ollama.
-207 tests pass (sandbox tests need Docker). SDD with `docs/constitution.md` (6 principles).
+221 tests pass (sandbox tests need Docker). SDD with `docs/constitution.md` (6 principles).
 - Spec 001 (UI layout and button states): validated 2026-11-05 on
 `feat/ui-layout-and-button-states`, pushed; PR/merge is the user's call. Accepted limits:
 Stop waits for a reasoning model's first content (~58s); Provider/Model truncate just above 480px.
 - Spec 003 (usage limits, `specs/003-usage-limits/`): T1-T8 implemented 2026-11-05 on
-`feat/usage-limits`, pushed; next is validation (sdd-reviewer). New `limits.py`; public mode =
+`feat/usage-limits`, pushed; validation round 1 found direct API calls skipping the limits, fixed in T9-T11
+(work steps claim the admission, one job per visitor, private endpoints); round 2 pending. New `limits.py`; public mode =
 non-loopback `HOST`. Constitution principle 5 amended (public address only with Specs 002 +
 003). No own-key field (user decision).
 - Spec 002 (sandboxed execution): merged to master 2026-11-05 (PR #9). T1-T10 implemented on `feat/sandbox-spec`,
@@ -48,6 +49,8 @@ contain "daemon", so detect setup failure by the wrapper's missing `.stdout`. `s
 - In Gradio 6.31 `.then` does not run after a `gr.Error`: also attach cleanup with `.failure`.
 - Gradio 6.31 shows a `gr.Error` from a `queue=False` step only as a bare "Error" (even with
 `show_error=True`): steps that refuse with a message must be queued (`concurrency_limit=None`).
+- Gradio exposes every chained step as an API endpoint by default: enforce limits server-side in
+the step that does the work, and mark internal events `api_visibility="private"`.
 - Don't stop dev servers with a broad `pkill`: stop them by their own PID.
 - `.gradio-container` sizes to its content: set `width: 100%` with the max-width.
 - Gradio's `/cancel` waits for the job to end; a generator stops only at its next yield.
