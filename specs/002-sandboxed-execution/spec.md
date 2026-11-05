@@ -1,5 +1,5 @@
 # Spec 002 — Sandboxed execution
-Status: approved
+Status: implemented
 
 ## Context and objective
 Compile & run executes code the app did not write: the JavaScript a user pastes and the
