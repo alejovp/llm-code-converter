@@ -163,3 +163,14 @@ def test_admit_is_fast(monkeypatch):
         durations.append(time.perf_counter() - start)
         limits.finish("convert", f"s{i}")
     assert statistics.median(durations) < 0.005
+
+
+@pytest.mark.parametrize(("host", "refused_at"), [("127.0.0.1", None), ("0.0.0.0", 21)])
+def test_completion_criterion_local_vs_public(monkeypatch, host, refused_at):
+    monkeypatch.setenv("HOST", host)
+    refused = None
+    for n in range(1, 26):
+        if limits.admit("convert", "203.0.113.7", f"s{n}", 1000.0 + n) and refused is None:
+            refused = n
+        limits.finish("convert", f"s{n}")
+    assert refused == refused_at

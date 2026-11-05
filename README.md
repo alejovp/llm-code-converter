@@ -88,6 +88,35 @@ entry in `PROVIDERS` in `providers.py`.
 > The app listens on 127.0.0.1 only by default. Set `JS2CPP_ALLOW_EXEC=0` to
 > turn *Compile & run* off entirely.
 
+## Usage limits and public mode
+
+These limits keep a shared site fair to everyone and protect the free provider
+quota and the server. They always apply:
+
+| Limit | Value |
+|---|---|
+| JavaScript size | 20,000 characters |
+| Extra instructions size | 1,000 characters |
+| C++ size for Compile & run | 100,000 characters |
+| stdin size | 65,536 characters |
+| Model reply length | 8,192 tokens (the status warns if the reply was cut) |
+| Running at once, all visitors | 4 conversions, 2 Compile & runs |
+| Waiting per action, all visitors | 20 (then "The site is busy") |
+
+**Public mode** turns on by itself when `HOST` is not a loopback address (for
+example `HOST=0.0.0.0`). It adds hourly limits per visitor IP: **20
+conversions and 60 Compile & runs per rolling hour**, and the app prints the
+active limits at startup. Locally (the default `127.0.0.1`) there are no hourly
+limits. The counts are kept in memory and reset when the app restarts.
+
+When a provider's free quota is used up (HTTP 429), the app says so and
+suggests another model or provider.
+
+Behind a reverse proxy on the same machine (for example Caddy), the visitor IP
+comes from the proxy's `X-Forwarded-For` header. Gradio's web server trusts
+that header only from addresses in `FORWARDED_ALLOW_IPS` (default
+`127.0.0.1`), so visitors can't fake their IP.
+
 ## Development
 
 ```bash

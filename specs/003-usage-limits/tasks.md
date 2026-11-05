@@ -24,8 +24,25 @@ network, keys or Docker.
 - [x] **T6. Wiring and startup: tests, then `concurrency_limit`/`concurrency_id` on the convert and run work events, `extra`/`stdin` added to the start-step inputs, and `main()` printing `startup_summary()` in public mode.** FR-4, FR-9
   - Done when: a test over `build_ui()`'s dependencies finds the convert work event with limit 4 and id `convert` and the run work event with limit 2 and id `run`; `main()` (launch monkeypatched) prints the summary with `HOST=0.0.0.0` and not with `127.0.0.1`; the app starts with `PORT=7874 uv run js2cpp` and a conversion over 20,000 characters shows the size message in the browser.
 
-- [ ] **T7. Docs: README section on public mode and the limits table (plus `FORWARDED_ALLOW_IPS` behind a proxy), `.env.example` note on `HOST`, `AGENTS.md` module map (`limits.py`), commands and test count.**
+- [x] **T7. Docs: README section on public mode and the limits table (plus `FORWARDED_ALLOW_IPS` behind a proxy), `.env.example` note on `HOST`, `AGENTS.md` module map (`limits.py`), commands and test count.**
   - Done when: the README lists every value in the spec's limits table, says hourly limits apply only on a non-loopback `HOST`, and `AGENTS.md` describes `limits.py` and the start-step checks.
 
-- [ ] **T8. Completion check: with a fake clock and `HOST=127.0.0.1`, 25 conversions pass `admit`; with `HOST=0.0.0.0`, the 21st is refused.** Completion criteria
+- [x] **T8. Completion check: with a fake clock and `HOST=127.0.0.1`, 25 conversions pass `admit`; with `HOST=0.0.0.0`, the 21st is refused.** Completion criteria
   - Done when: the test exists and passes, and its result is recorded below this list.
+
+## Results (2026-11-05, macOS, Gradio 6.31)
+- T8: `test_completion_criterion_local_vs_public` passes: with `HOST=127.0.0.1` none of 25
+  conversions from one visitor is refused; with `HOST=0.0.0.0` the 21st is.
+- T6 browser check (`PORT=7874 uv run js2cpp`, Playwright):
+  - 20,001 characters of JavaScript + Convert → the page shows
+    `JavaScript is too long: 20,001 characters, the limit is 20,000.`, and Convert stays
+    enabled with Stop disabled.
+  - An accepted Compile & run (`console.log(6 * 7)` vs a C++ equivalent) → `Outputs match`.
+  - An earlier click ran one real conversion with `cohere/north-mini-code:free`, which
+    confirmed the accepted conversion path end to end.
+- Found in T6: with `queue=False`, Gradio showed the refusal only as a bare "Error" badge,
+  even with `launch(show_error=True)`. The start steps are now queued with
+  `concurrency_limit=None`, and the message shows as a toast. Recorded in plan.md Decisions.
+- `request: gr.Request = None` is injected by Gradio despite `from __future__ import
+  annotations` (checked with `gradio.helpers.special_args` on all four handlers).
+- Test suite: 207 passed; `ruff check .` and `ruff format --check .` clean.
