@@ -1,0 +1,165 @@
+import statistics
+import time
+
+import pytest
+
+from js2cpp import limits
+
+
+@pytest.fixture(autouse=True)
+def clean(monkeypatch):
+    monkeypatch.delenv("HOST", raising=False)
+    limits.reset()
+    yield
+    limits.reset()
+
+
+@pytest.mark.parametrize(
+    ("field", "cap"),
+    [("JavaScript", 20_000), ("Extra instructions", 1_000), ("C++", 100_000), ("stdin", 65_536)],
+)
+def test_size_problem_at_and_over_each_cap(field, cap):
+    assert limits.size_problem({field: "x" * cap}) is None
+    assert limits.size_problem({field: "x" * (cap + 1)}) == (
+        f"{field} is too long: {cap + 1:,} characters, the limit is {cap:,}."
+    )
+
+
+def test_size_problem_reports_first_field_and_treats_none_as_empty():
+    fields = {"JavaScript": None, "C++": "x" * 100_001, "stdin": "x" * 70_000}
+    assert limits.size_problem(fields).startswith("C++ is too long: 100,001 characters")
+
+
+@pytest.mark.parametrize(
+    ("host", "public"),
+    [
+        ("127.0.0.1", False),
+        ("127.0.0.2", False),
+        ("::1", False),
+        ("[::1]", False),
+        ("localhost", False),
+        ("LOCALHOST", False),
+        ("0.0.0.0", True),
+        ("10.0.0.5", True),
+        ("example.org", True),
+    ],
+)
+def test_is_public(host, public):
+    assert limits.is_public(host) is public
+
+
+def test_public_mode_follows_host(monkeypatch):
+    assert limits.public_mode() is False
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    assert limits.public_mode() is True
+
+
+class FakeError(Exception):
+    def __init__(self, status_code):
+        super().__init__(f"Error code: {status_code}")
+        self.status_code = status_code
+
+
+def test_quota_error_and_message():
+    assert limits.is_quota_error(FakeError(429))
+    assert not limits.is_quota_error(FakeError(500))
+    assert not limits.is_quota_error(ValueError("x"))
+    assert limits.quota_message("Groq") == (
+        "The free quota for Groq is used up for now. "
+        "Try another model or provider, or try again later."
+    )
+
+
+def test_startup_summary_names_every_value():
+    text = limits.startup_summary()
+    for value in ["20 conversions", "60 runs", "4 conversions", "2 runs", "20 waiting"]:
+        assert value in text
+    for value in ["20,000", "1,000", "100,000", "65,536", "8,192"]:
+        assert value in text
+
+
+def test_hourly_limiter_refuses_after_limit_and_slides():
+    limiter = limits.HourlyLimiter(20, "conversions")
+    for i in range(20):
+        assert limiter.check("v", 1000.0 + i) is None
+        limiter.record("v", 1000.0 + i)
+    assert limiter.check("v", 1000.0 + 58 * 60) == (
+        "You've reached 20 conversions this hour. Try again in 2 minutes."
+    )
+    assert limiter.check("v", 1000.0 + 3600.5) is None
+    assert limiter.check("other", 1500.0) is None
+
+
+def test_hourly_limiter_minutes_round_up_to_at_least_one():
+    limiter = limits.HourlyLimiter(1, "runs")
+    limiter.record("v", 0.0)
+    assert limiter.check("v", 3599.9).endswith("Try again in 1 minutes.")
+    assert limiter.check("v", 0.0).endswith("Try again in 60 minutes.")
+
+
+def test_hourly_limiter_forgets_idle_visitors():
+    limiter = limits.HourlyLimiter(5, "runs")
+    limiter.record("v", 0.0)
+    assert limiter.check("v", 3601.0) is None
+    assert "v" not in limiter.stamps
+
+
+def test_job_slots_capacity_release_and_ttl():
+    slots = limits.JobSlots(2, ttl=100.0)
+    assert slots.acquire("a", 0.0) and slots.acquire("b", 1.0)
+    assert not slots.acquire("c", 2.0)
+    slots.release("a")
+    assert slots.acquire("c", 3.0)
+    assert not slots.acquire("d", 50.0)
+    assert slots.acquire("d", 101.5)
+
+
+def test_slot_capacities_match_spec():
+    assert limits.SLOTS["convert"].capacity == 24
+    assert limits.SLOTS["run"].capacity == 22
+
+
+def test_admit_locally_has_no_hourly_limit():
+    for i in range(25):
+        assert limits.admit("convert", "v", f"s{i}", 1000.0 + i) is None
+        limits.finish("convert", f"s{i}")
+
+
+def test_admit_in_public_mode_refuses_21st_conversion(monkeypatch):
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    for i in range(20):
+        assert limits.admit("convert", "v", f"s{i}", 1000.0 + i) is None
+        limits.finish("convert", f"s{i}")
+    message = limits.admit("convert", "v", "s20", 1100.0)
+    assert message.startswith("You've reached 20 conversions this hour.")
+    assert "s20" not in limits.SLOTS["convert"].jobs
+    assert limits.admit("convert", "someone-else", "s21", 1100.0) is None
+
+
+def test_admit_in_public_mode_refuses_61st_run(monkeypatch):
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    for i in range(60):
+        assert limits.admit("run", "v", f"s{i}", 1000.0 + i) is None
+        limits.finish("run", f"s{i}")
+    assert limits.admit("run", "v", "s60", 1100.0).startswith("You've reached 60 runs")
+
+
+def test_admit_busy_when_slots_full_and_does_not_record(monkeypatch):
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    for i in range(22):
+        assert limits.admit("run", f"v{i}", f"s{i}", 1000.0) is None
+    assert limits.admit("run", "late", "s22", 1000.0) == limits.BUSY
+    assert "late" not in limits.LIMITERS["run"].stamps
+    limits.finish("run", "s0")
+    assert limits.admit("run", "late", "s22", 1001.0) is None
+
+
+def test_admit_is_fast(monkeypatch):
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    durations = []
+    for i in range(1000):
+        start = time.perf_counter()
+        limits.admit("convert", f"v{i % 50}", f"s{i}", 1000.0 + i)
+        durations.append(time.perf_counter() - start)
+        limits.finish("convert", f"s{i}")
+    assert statistics.median(durations) < 0.005

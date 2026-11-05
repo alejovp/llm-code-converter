@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import os
+import time
 from dataclasses import dataclass
 from functools import partial
 
@@ -13,7 +14,7 @@ from dotenv import find_dotenv, load_dotenv
 load_dotenv(find_dotenv(usecwd=True))
 
 # Imported after load_dotenv so env-based defaults (e.g. OLLAMA_BASE_URL) apply.
-from . import runner  # noqa: E402
+from . import limits, runner  # noqa: E402
 from .converter import CPP_STANDARDS, extract_code, stream_conversion  # noqa: E402
 from .examples import EXAMPLES  # noqa: E402
 from .providers import DEFAULT_PROVIDER, PROVIDERS, get_provider, list_models  # noqa: E402
@@ -310,7 +311,31 @@ def _controls(
     return updates
 
 
-def start_convert(model: str | None, js_code: str | None, cpp_code: str | None) -> list:
+def _visitor(request: gr.Request | None) -> str:
+    client = getattr(request, "client", None)
+    return getattr(client, "host", None) or "local"
+
+
+def _session(request: gr.Request | None) -> str:
+    return getattr(request, "session_hash", None) or "local"
+
+
+def _admit(action: str, fields: dict[str, str | None], request: gr.Request | None) -> None:
+    message = limits.size_problem(fields) or limits.admit(
+        action, _visitor(request), _session(request), time.time()
+    )
+    if message:
+        raise gr.Error(message)
+
+
+def start_convert(
+    model: str | None,
+    js_code: str | None,
+    cpp_code: str | None,
+    extra: str | None = None,
+    request: gr.Request = None,
+) -> list:
+    _admit("convert", {"JavaScript": js_code, "Extra instructions": extra}, request)
     return [
         "",
         CONVERTING,
@@ -324,12 +349,20 @@ def convert(provider_id, model, js_code, std, temperature, extra):
     js_code, extra = js_code or "", extra or ""
     streaming = [gr.skip() for _ in range(2 + len(_controls(model, js_code, "", "none")))]
     cpp = shown = ""
+    info: dict = {}
     try:
         if not model:
             raise ValueError("No model selected.")
         yield [cpp, *streaming]
         for reply in stream_conversion(
-            provider_id, model, js_code, std=std, temperature=temperature, extra_instructions=extra
+            provider_id,
+            model,
+            js_code,
+            std=std,
+            temperature=temperature,
+            extra_instructions=extra,
+            max_tokens=limits.MAX_REPLY_TOKENS,
+            info=info,
         ):
             cpp = extract_code(reply)
             if is_blank(cpp) and not is_blank(shown):
@@ -339,8 +372,15 @@ def convert(provider_id, model, js_code, std, temperature, extra):
             yield [cpp, *streaming]
     except Exception as exc:
         yield [shown, FAILED, "none", *_controls(model, js_code, shown, "none")]
-        raise gr.Error(str(exc)) from exc
+        message = (
+            limits.quota_message(get_provider(provider_id).label)
+            if limits.is_quota_error(exc)
+            else str(exc)
+        )
+        raise gr.Error(message) from exc
     status = DONE.format(model=model) if cpp.strip() else NO_CODE
+    if info.get("finish_reason") == "length":
+        status += f"\n\n_{limits.REPLY_CUT}_"
     yield [cpp, status, "none", *_controls(model, js_code, cpp, "none")]
 
 
@@ -349,13 +389,21 @@ def stop_convert() -> list:
 
 
 def finish_convert(
-    model: str | None, js_code: str | None, cpp_code: str | None, stop_requested: bool | None
+    model: str | None,
+    js_code: str | None,
+    cpp_code: str | None,
+    stop_requested: bool | None,
+    request: gr.Request = None,
 ) -> list:
+    limits.finish("convert", _session(request))
     status = STOPPED if stop_requested else gr.skip()
     return [status, False, "none", *_controls(model, js_code, cpp_code, "none")]
 
 
-def finish(model: str | None, js_code: str | None, cpp_code: str | None) -> list:
+def finish(
+    model: str | None, js_code: str | None, cpp_code: str | None, request: gr.Request = None
+) -> list:
+    limits.finish("run", _session(request))
     return ["none", *_controls(model, js_code, cpp_code, "none")]
 
 
@@ -370,7 +418,14 @@ def _fmt(label: str, res: runner.RunResult | None) -> str:
     return "\n".join(parts)
 
 
-def start_run(model: str | None, js_code: str | None, cpp_code: str | None) -> list:
+def start_run(
+    model: str | None,
+    js_code: str | None,
+    cpp_code: str | None,
+    stdin: str | None = None,
+    request: gr.Request = None,
+) -> list:
+    _admit("run", {"JavaScript": js_code, "C++": cpp_code, "stdin": stdin}, request)
     return ["", "", "", "running", *_controls(model, js_code, cpp_code, "running")]
 
 
@@ -525,14 +580,16 @@ def build_ui() -> gr.Blocks:
 
         conv_event = convert_btn.click(
             start_convert,
-            live,
+            [*live, extra],
             [verdict, status, busy, stop_requested, *controls],
-            queue=False,
+            concurrency_limit=None,
             trigger_mode="once",
-        ).then(
+        ).success(
             convert,
             [provider, model, js_code, std, temperature, extra],
             [cpp_code, status, busy, *controls],
+            concurrency_limit=limits.RUNNING["convert"],
+            concurrency_id="convert",
         )
         finished = [status, stop_requested, busy, *controls]
         conv_event.then(finish_convert, [*live, stop_requested], finished)
@@ -543,11 +600,17 @@ def build_ui() -> gr.Blocks:
 
         run_event = run_btn.click(
             start_run,
-            live,
+            [*live, stdin],
             [verdict, js_out, cpp_out, busy, *controls],
-            queue=False,
+            concurrency_limit=None,
             trigger_mode="once",
-        ).then(compile_and_run, [js_code, cpp_code, std, stdin], [verdict, js_out, cpp_out])
+        ).success(
+            compile_and_run,
+            [js_code, cpp_code, std, stdin],
+            [verdict, js_out, cpp_out],
+            concurrency_limit=limits.RUNNING["run"],
+            concurrency_id="run",
+        )
         run_event.then(finish, live, [busy, *controls])
         run_event.failure(finish, live, [busy, *controls])
 
@@ -564,6 +627,8 @@ def build_ui() -> gr.Blocks:
 def main() -> None:
     if runner.execution_allowed() and (problem := runner.sandbox_problem()):
         print(f"Compile & run is disabled: {problem}")
+    if limits.public_mode():
+        print(limits.startup_summary())
     build_ui().queue().launch(**launch_options())
 
 

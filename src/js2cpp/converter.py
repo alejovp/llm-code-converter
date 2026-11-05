@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 
+from .limits import MAX_REPLY_TOKENS
 from .providers import get_provider
 
 CPP_STANDARDS = ("c++17", "c++20", "c++23")
@@ -91,6 +92,8 @@ def stream_conversion(
     std: str = "c++20",
     temperature: float = 0.2,
     extra_instructions: str = "",
+    max_tokens: int = MAX_REPLY_TOKENS,
+    info: dict | None = None,
 ) -> Iterator[str]:
     """Yield the accumulated raw model reply as it streams in."""
     if not js_code.strip():
@@ -116,13 +119,18 @@ def stream_conversion(
         model=model,
         messages=build_messages(js_code, std, extra_instructions),
         temperature=temperature,
+        max_tokens=max_tokens,
         stream=True,
     )
     reply = ""
     for chunk in stream:
         if not chunk.choices:
             continue
-        delta = chunk.choices[0].delta.content or ""
+        choice = chunk.choices[0]
+        finish_reason = getattr(choice, "finish_reason", None)
+        if finish_reason and info is not None:
+            info["finish_reason"] = finish_reason
+        delta = choice.delta.content or ""
         if delta:
             reply += delta
             yield reply

@@ -88,8 +88,10 @@ finish_convert(..., request) / finish(..., request):
   "local proxy only" rule; the app reads no forwarding header itself.
 - `session(request)` = `request.session_hash`; each tab runs at most one action at a time
   (the busy state), so it identifies the job.
-- Work steps: `.then(convert, …, concurrency_limit=4, concurrency_id="convert")` and
-  `.then(compile_and_run, …, concurrency_limit=2, concurrency_id="run")`, with the values
+- Work steps: `.success(convert, …, concurrency_limit=4, concurrency_id="convert")` and
+  `.success(compile_and_run, …, concurrency_limit=2, concurrency_id="run")` instead of
+  `.then`, because `.then` also runs after a failed start step; with `.success` a refused
+  start stops the chain, and the finish steps (attached to the work step) never run. Values
   read from `limits.RUNNING` (FR-4). Gradio serves waiting jobs in arrival order.
 - `convert`: passes `max_tokens=MAX_REPLY_TOKENS` and `info={}`; after the stream, when
   `info.get("finish_reason") == "length"` the final status is the done or no-code text plus
@@ -106,7 +108,8 @@ finish_convert(..., request) / finish(..., request):
 ## Decisions (with the rejected alternative)
 | Decision | Rejected | Why |
 |---|---|---|
-| Checks in the `queue=False` start steps, refusing with `gr.Error` | Checks inside the queued work functions | A refused request must not wait in the queue or reach the provider; the start step answers at once and its error stops the chain. |
+| Checks in the start steps, refusing with `gr.Error` | Checks inside the work functions | A refused request must not reach the provider or the sandbox; attaching the work step with `.success` makes the start step's error stop the chain (`.then` would still run it). |
+| Start steps queued with `concurrency_limit=None` (was `queue=False` in Spec 001) | Keep `queue=False`; `launch(show_error=True)` | Found in T6's browser check: Gradio 6.31 shows a `gr.Error` from a `queue=False` step only as a generic "Error" badge, even with `show_error=True`; a queued step shows the message as a toast. No concurrency limit keeps the cheap start step from waiting behind others; the cost is one queue round trip before the busy state appears. |
 | Gradio `concurrency_limit` for running jobs + our `JobSlots` for running + waiting | `queue(max_size=…)` | `max_size` is global across all events and rejects with Gradio's own text; the spec wants 20 waiting per action and its own message. |
 | Slots keyed by `session_hash` with a TTL | A token in a new `gr.State` | No new state or outputs; one job per tab is already guaranteed by the busy state. The TTL frees a slot whose finish step never ran. |
 | `request.client.host` with uvicorn's `FORWARDED_ALLOW_IPS` | Parsing `X-Forwarded-For` in the app | Uvicorn already trusts the header only from allowed proxies (default 127.0.0.1); parsing it again would add a spoofing risk. |
