@@ -1,5 +1,5 @@
 # Spec 003 — Usage limits
-Status: approved
+Status: implemented
 
 ## Context and objective
 js2cpp is going to be hosted publicly. Every conversion uses the operator's free provider

@@ -15,7 +15,8 @@ Stop waits for a reasoning model's first content (~58s); Provider/Model truncate
 `feat/usage-limits`, pushed; validation round 1 found direct API calls skipping the limits, fixed in T9-T11
 (work steps claim the admission, one job per visitor, private endpoints); round 2 found a
 closed tab's queued job locking its visitor out, fixed in T12-T13 (one *running* job per
-visitor, newer start replaces a waiting one, `demo.unload` frees waiting jobs); round 3 pending. New `limits.py`; public mode =
+visitor, newer start replaces a waiting one, `demo.unload` frees waiting jobs); round 3
+APPROVED (all 12 FRs pass). New `limits.py`; public mode =
 non-loopback `HOST`. Constitution principle 5 amended (public address only with Specs 002 +
 003). No own-key field (user decision).
 - Spec 002 (sandboxed execution): merged to master 2026-11-05 (PR #9). T1-T10 implemented on `feat/sandbox-spec`,
