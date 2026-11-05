@@ -11,7 +11,10 @@ programs with the same stdin and compares stdout. Providers: OpenRouter, Groq, G
 - Spec 001 (UI layout and button states): validated 2026-11-05 on
 `feat/ui-layout-and-button-states`, pushed; PR/merge is the user's call. Accepted limits:
 Stop waits for a reasoning model's first content (~58s); Provider/Model truncate just above 480px.
-- Spec 002 (sandboxed execution): T1-T10 implemented 2026-11-05 on `feat/sandbox-spec`,
+- Spec 003 (usage limits, `specs/003-usage-limits/`): spec approved and plan written
+2026-11-05 on `feat/usage-limits`; plan awaits approval. Constitution principle 5 amended
+(public address only with Specs 002 + 003). No own-key field (user decision).
+- Spec 002 (sandboxed execution): merged to master 2026-11-05 (PR #9). T1-T10 implemented on `feat/sandbox-spec`,
 pushed; validated by sdd-reviewer (round 3 APPROVED, all 11 FRs pass; Linux NFRs deferred to the VM). One throwaway Docker container per step
 from local image `js2cpp-sandbox:1`. On the Oracle VM: rerun T10 checks, confirm cgroup v2
 (limit names need it; v1 shows only exit codes).
