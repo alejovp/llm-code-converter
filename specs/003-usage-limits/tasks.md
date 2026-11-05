@@ -56,5 +56,5 @@ FR-10/FR-11 added and FR-8 widened, plan updated ("Validation round 1 changes").
 - [x] **T10. Work steps enforce admission: tests, then `convert` and `compile_and_run` re-check sizes, `claim` before any provider or sandbox call, and release in `finally`; `api_visibility="private"` on the six convert/run events.** FR-1, FR-2, FR-10
   - Done when: the plan's app tests pass (no claim → `NOT_STARTED` and nothing called, oversized direct input refused, slot freed by the work step, private visibility), the existing app tests pass with an autouse claim, and in the browser a normal Compile & run gives `Outputs match` while `/gradio_api/info` lists neither `/convert` nor `/compile_and_run`.
 
-- [ ] **T11. Docs: README (one job at a time per visitor in public mode, direct API calls refused, `FORWARDED_ALLOW_IPS` default wording), AGENTS.md, MEMORY.md.**
+- [x] **T11. Docs: README (one job at a time per visitor in public mode, direct API calls refused, `FORWARDED_ALLOW_IPS` default wording), AGENTS.md, MEMORY.md.**
   - Done when: README and AGENTS.md describe FR-10/FR-11 and `api_visibility="private"`.
