@@ -328,6 +328,14 @@ def _admit(action: str, fields: dict[str, str | None], request: gr.Request | Non
         raise gr.Error(message)
 
 
+def _claim(action: str, fields: dict[str, str | None], request: gr.Request | None) -> None:
+    message = limits.size_problem(fields)
+    if not message and not limits.claim(action, _session(request), time.time()):
+        message = limits.NOT_STARTED
+    if message:
+        raise gr.Error(message)
+
+
 def start_convert(
     model: str | None,
     js_code: str | None,
@@ -345,12 +353,15 @@ def start_convert(
     ]
 
 
-def convert(provider_id, model, js_code, std, temperature, extra):
+def convert(provider_id, model, js_code, std, temperature, extra, request: gr.Request = None):
     js_code, extra = js_code or "", extra or ""
     streaming = [gr.skip() for _ in range(2 + len(_controls(model, js_code, "", "none")))]
     cpp = shown = ""
     info: dict = {}
+    claimed = False
     try:
+        _claim("convert", {"JavaScript": js_code, "Extra instructions": extra}, request)
+        claimed = True
         if not model:
             raise ValueError("No model selected.")
         yield [cpp, *streaming]
@@ -372,12 +383,17 @@ def convert(provider_id, model, js_code, std, temperature, extra):
             yield [cpp, *streaming]
     except Exception as exc:
         yield [shown, FAILED, "none", *_controls(model, js_code, shown, "none")]
+        if isinstance(exc, gr.Error):
+            raise
         message = (
             limits.quota_message(get_provider(provider_id).label)
             if limits.is_quota_error(exc)
             else str(exc)
         )
         raise gr.Error(message) from exc
+    finally:
+        if claimed:
+            limits.finish("convert", _session(request))
     status = DONE.format(model=model) if cpp.strip() else NO_CODE
     if info.get("finish_reason") == "length":
         status += f"\n\n_{limits.REPLY_CUT}_"
@@ -429,13 +445,20 @@ def start_run(
     return ["", "", "", "running", *_controls(model, js_code, cpp_code, "running")]
 
 
-def compile_and_run(js_code, cpp_code, std, stdin):
+def compile_and_run(js_code, cpp_code, std, stdin, request: gr.Request = None):
     js_code, cpp_code, stdin = js_code or "", cpp_code or "", stdin or ""
     if not runner.execution_allowed():
         raise gr.Error("Execution is disabled (JS2CPP_ALLOW_EXEC=0).")
     if not cpp_code.strip():
         raise gr.Error("Convert something first.")
+    _claim("run", {"JavaScript": js_code, "C++": cpp_code, "stdin": stdin}, request)
+    try:
+        return _compile_and_run(js_code, cpp_code, std, stdin)
+    finally:
+        limits.finish("run", _session(request))
 
+
+def _compile_and_run(js_code: str, cpp_code: str, std: str, stdin: str) -> list:
     try:
         js_res = runner.run_js(js_code, stdin) if js_code.strip() else None
         comp, cpp_res = runner.run_cpp(cpp_code, stdin, std=std)
@@ -583,6 +606,7 @@ def build_ui() -> gr.Blocks:
             [*live, extra],
             [verdict, status, busy, stop_requested, *controls],
             concurrency_limit=None,
+            api_visibility="private",
             trigger_mode="once",
         ).success(
             convert,
@@ -590,10 +614,13 @@ def build_ui() -> gr.Blocks:
             [cpp_code, status, busy, *controls],
             concurrency_limit=limits.RUNNING["convert"],
             concurrency_id="convert",
+            api_visibility="private",
         )
         finished = [status, stop_requested, busy, *controls]
-        conv_event.then(finish_convert, [*live, stop_requested], finished)
-        conv_event.failure(finish_convert, [*live, stop_requested], finished)
+        conv_event.then(finish_convert, [*live, stop_requested], finished, api_visibility="private")
+        conv_event.failure(
+            finish_convert, [*live, stop_requested], finished, api_visibility="private"
+        )
         stop_btn.click(
             stop_convert, None, [stop_requested, stop_btn], queue=False, cancels=[conv_event]
         )
@@ -603,6 +630,7 @@ def build_ui() -> gr.Blocks:
             [*live, stdin],
             [verdict, js_out, cpp_out, busy, *controls],
             concurrency_limit=None,
+            api_visibility="private",
             trigger_mode="once",
         ).success(
             compile_and_run,
@@ -610,9 +638,10 @@ def build_ui() -> gr.Blocks:
             [verdict, js_out, cpp_out],
             concurrency_limit=limits.RUNNING["run"],
             concurrency_id="run",
+            api_visibility="private",
         )
-        run_event.then(finish, live, [busy, *controls])
-        run_event.failure(finish, live, [busy, *controls])
+        run_event.then(finish, live, [busy, *controls], api_visibility="private")
+        run_event.failure(finish, live, [busy, *controls], api_visibility="private")
 
         cpp_code.input(on_cpp_input, [*live, busy, stop_requested], [verdict, *controls])
         js_code.change(refresh_controls, [*live, busy, stop_requested], controls)

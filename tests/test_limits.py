@@ -93,7 +93,7 @@ def test_hourly_limiter_refuses_after_limit_and_slides():
 def test_hourly_limiter_minutes_round_up_to_at_least_one():
     limiter = limits.HourlyLimiter(1, "runs")
     limiter.record("v", 0.0)
-    assert limiter.check("v", 3599.9).endswith("Try again in 1 minutes.")
+    assert limiter.check("v", 3599.9).endswith("Try again in 1 minute.")
     assert limiter.check("v", 0.0).endswith("Try again in 60 minutes.")
 
 
@@ -106,17 +106,69 @@ def test_hourly_limiter_forgets_idle_visitors():
 
 def test_job_slots_capacity_release_and_ttl():
     slots = limits.JobSlots(2, ttl=100.0)
-    assert slots.acquire("a", 0.0) and slots.acquire("b", 1.0)
-    assert not slots.acquire("c", 2.0)
+    assert slots.acquire("a", "v1", 0.0) and slots.acquire("b", "v2", 1.0)
+    assert not slots.acquire("c", "v3", 2.0)
     slots.release("a")
-    assert slots.acquire("c", 3.0)
-    assert not slots.acquire("d", 50.0)
-    assert slots.acquire("d", 101.5)
+    assert slots.acquire("c", "v3", 3.0)
+    assert not slots.acquire("d", "v4", 50.0)
+    assert slots.acquire("d", "v4", 101.5)
 
 
-def test_slot_capacities_match_spec():
+def test_job_slots_claim_once_and_visitor_lookup():
+    slots = limits.JobSlots(5, ttl=100.0)
+    slots.acquire("a", "v1", 0.0)
+    assert slots.has_visitor("v1", 1.0) and not slots.has_visitor("v2", 1.0)
+    assert slots.claim("a", 1.0)
+    assert not slots.claim("a", 2.0)
+    assert not slots.claim("unknown", 2.0)
+    slots.acquire("b", "v2", 0.0)
+    assert not slots.claim("b", 100.5)
+    assert not slots.has_visitor("v2", 100.5)
+    slots.release("a")
+    assert not slots.has_visitor("v1", 3.0)
+
+
+def test_slot_capacities_and_ttl_match_plan():
     assert limits.SLOTS["convert"].capacity == 24
     assert limits.SLOTS["run"].capacity == 22
+    assert limits.JOB_TTL == {"convert": 900.0, "run": 900.0}
+
+
+def test_claim_needs_an_admitted_job():
+    assert not limits.claim("convert", "s1", 1000.0)
+    assert limits.admit("convert", "v", "s1", 1000.0) is None
+    assert limits.claim("convert", "s1", 1001.0)
+    assert not limits.claim("convert", "s1", 1002.0)
+    assert not limits.claim("run", "s1", 1002.0)
+
+
+def test_one_job_at_a_time_per_visitor_in_public_mode(monkeypatch):
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    assert limits.admit("run", "v", "tab1", 1000.0) is None
+    assert limits.admit("run", "v", "tab2", 1001.0) == limits.ONE_AT_A_TIME["run"]
+    assert limits.ONE_AT_A_TIME["run"] == (
+        "You already have a run in progress. Wait for it to finish."
+    )
+    assert limits.ONE_AT_A_TIME["convert"].startswith("You already have a conversion")
+    assert "tab2" not in limits.SLOTS["run"].jobs
+    assert limits.LIMITERS["run"].stamps["v"] == limits.deque([1000.0])
+    limits.finish("run", "tab1")
+    assert limits.admit("run", "v", "tab2", 1002.0) is None
+
+
+def test_several_tabs_allowed_locally():
+    assert limits.admit("run", "v", "tab1", 1000.0) is None
+    assert limits.admit("run", "v", "tab2", 1000.0) is None
+
+
+def test_mid_stream_429_code_is_a_quota_error():
+    class StreamError(Exception):
+        code = "429"
+
+    assert limits.is_quota_error(StreamError("Rate limit exceeded"))
+    assert limits.NOT_STARTED == (
+        "This request was not started from the page. Reload the page and try again."
+    )
 
 
 def test_admit_locally_has_no_hourly_limit():
