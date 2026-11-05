@@ -8,8 +8,11 @@ longer adds value.
 - v1 working: paste JS, pick a free LLM (provider + model), stream the C++ conversion.
 - Compile & run: compiles the C++, runs both programs with the same stdin and reports
 whether stdout matches.
-- Providers: OpenRouter, Groq, Gemini, Ollama. 21 unit tests pass.
-- SDD adopted: `docs/constitution.md` approved (6 principles). No specs yet.
+- Providers: OpenRouter, Groq, Gemini, Ollama. 97 unit tests pass.
+- SDD adopted: `docs/constitution.md` approved (6 principles).
+- Spec 001 (UI layout and button states, `specs/001-ui-layout-and-button-states/`): spec, plan
+and tasks approved 2026-11-04; implemented in app.py + tests/test_app.py on branch
+`feat/ui-layout-and-button-states`.
 - Agents: sdd-coordinator, sdd-planner, sdd-implementer, sdd-reviewer; skills sdd, feature.
 
 ## Decisions (and why)
@@ -18,6 +21,9 @@ whether stdout matches.
 - OpenAI-compatible endpoints for every provider: a new provider is one registry entry.
 - Live model lists with no fallback: free model catalogs change often, stale lists mislead.
 - Code execution local-only by default (127.0.0.1): generated code is not sandboxed yet.
+- Spec 001: the app's main job is translating JS to C++ with a chosen model; compile & run
+is the check that follows. Editors are the focus; the verdict is a quiet tinted strip.
+- Specs stay small: about 10 FRs, never more than 15, at most 5 NFRs; exact values go in tables.
 - Precise timing (in-process JS/C++ timers, startup excluded) was tried and dropped on
 2026-11-04: too complex for the tool's goal. Node stays the JS runtime; no embedded engine.
 
@@ -26,6 +32,11 @@ whether stdout matches.
 - Free OpenRouter models often return 429 (shared upstream limits); expected, not a bug.
 - macOS slows the first launch of a new binary: run it once untimed before the timed run.
 - Gradio 6 sends `None` for unrendered textboxes: handlers must treat `None` as `""`.
+- Gradio 6 takes `css`/`theme` in `launch()`, not `gr.Blocks()`.
+- Fixed height: outputs use `lines == max_lines`; gr.Code also needs a scoped CSS height on `.cm-scroller` (Gradio re-measures line height after the first edit, 322px -> 418px).
+- Pass system font stacks as plain strings to the theme, so no web fonts are fetched.
+- In Gradio 6.31 `.then` does not run after a `gr.Error`: also attach cleanup with `.failure`.
+- Don't stop dev servers with a broad `pkill`: stop them by their own PID.
 
 ## Next steps
 
