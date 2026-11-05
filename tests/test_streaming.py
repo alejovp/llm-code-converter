@@ -40,6 +40,27 @@ def test_stream_accumulates_and_extracts(fake_openai):
     assert FakeOpenAI.last_kwargs["stream"] is True
 
 
+def test_stream_caps_reply_tokens(fake_openai):
+    list(stream_conversion("groq", "m", "console.log(1)"))
+    assert FakeOpenAI.last_kwargs["max_tokens"] == 8192
+
+
+def test_stream_reports_finish_reason(fake_openai, monkeypatch):
+    def create(**kwargs):
+        yield NS(choices=[NS(delta=NS(content="```cpp\nint main(){}\n"), finish_reason=None)])
+        yield NS(choices=[NS(delta=NS(content=None), finish_reason="length")])
+
+    class CutOpenAI(FakeOpenAI):
+        def __init__(self, **kwargs):
+            self.chat = NS(completions=NS(create=create))
+
+    monkeypatch.setitem(sys.modules, "openai", types.SimpleNamespace(OpenAI=CutOpenAI))
+    info = {}
+    replies = list(stream_conversion("groq", "m", "console.log(1)", info=info))
+    assert replies == ["```cpp\nint main(){}\n"]
+    assert info == {"finish_reason": "length"}
+
+
 def test_missing_key_is_a_clear_error(monkeypatch):
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     with pytest.raises(ValueError, match="GROQ_API_KEY"):

@@ -1,13 +1,14 @@
 import itertools
 import re
 import sys
+import time
 import types
 from types import SimpleNamespace as NS
 
 import gradio as gr
 import pytest
 
-from js2cpp import app, runner
+from js2cpp import app, limits, runner
 from js2cpp.app import (
     BODY_SIZE,
     BUSY_STATES,
@@ -116,6 +117,14 @@ def test_control_updates_order_and_values():
 @pytest.fixture(autouse=True)
 def sandbox_ready(monkeypatch):
     monkeypatch.setattr(runner, "sandbox_problem", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def fresh_limits(monkeypatch):
+    monkeypatch.delenv("HOST", raising=False)
+    limits.reset()
+    yield
+    limits.reset()
 
 
 SETUP = runner.RunResult(False, stderr="Docker is not running.", stage="setup")
@@ -1049,15 +1058,16 @@ def test_wiring_convert_chain(wired):
     demo, ids, _ = wired
     start = dep_of(demo, app.start_convert)
     assert start["targets"] == [(ids["convert_btn"], "click")]
-    assert start["queue"] is False
+    assert start["queue"] is True
+    assert demo.fns[start["id"]].concurrency_limit is None
     assert start["trigger_mode"] == "once"
-    assert start["inputs"] == ids_of(ids, "model", "js_code", "cpp_code")
+    assert start["inputs"] == ids_of(ids, "model", "js_code", "cpp_code", "extra")
     assert start["outputs"] == ids_of(
         ids, "verdict", "status", "busy", "stop_requested", *CONTROL_NAMES
     )
     work = dep_of(demo, app.convert)
     assert work["trigger_after"] == start["id"]
-    assert work["trigger_only_on_success"] is False
+    assert work["trigger_only_on_success"] is True
     assert work["inputs"] == ids_of(
         ids, "provider", "model", "js_code", "std", "temperature", "extra"
     )
@@ -1088,13 +1098,14 @@ def test_wiring_run_chain(wired):
     demo, ids, _ = wired
     start = dep_of(demo, app.start_run)
     assert start["targets"] == [(ids["run_btn"], "click")]
-    assert start["queue"] is False
+    assert start["queue"] is True
+    assert demo.fns[start["id"]].concurrency_limit is None
     assert start["trigger_mode"] == "once"
-    assert start["inputs"] == ids_of(ids, "model", "js_code", "cpp_code")
+    assert start["inputs"] == ids_of(ids, "model", "js_code", "cpp_code", "stdin")
     assert start["outputs"] == ids_of(ids, "verdict", "js_out", "cpp_out", "busy", *CONTROL_NAMES)
     work = dep_of(demo, app.compile_and_run)
     assert work["trigger_after"] == start["id"]
-    assert work["trigger_only_on_success"] is False
+    assert work["trigger_only_on_success"] is True
     assert work["inputs"] == ids_of(ids, "js_code", "cpp_code", "std", "stdin")
     assert work["outputs"] == ids_of(ids, "verdict", "js_out", "cpp_out")
     assert_finish_always_runs(demo, ids, work["id"])
@@ -1134,3 +1145,118 @@ def test_wiring_example_buttons(wired):
         fn = demo.fns[dep["id"]].fn
         assert fn("none") == code
         assert fn("converting") == gr.skip()
+
+
+def visitor_request(host="203.0.113.7", session="s1"):
+    return NS(client=NS(host=host), session_hash=session)
+
+
+def test_start_convert_refuses_oversized_javascript():
+    with pytest.raises(gr.Error, match="JavaScript is too long: 20,001 characters"):
+        start_convert("gpt-x", "x" * 20_001, "", "", visitor_request())
+    assert limits.SLOTS["convert"].jobs == {}
+
+
+def test_start_convert_refuses_oversized_extra_instructions():
+    with pytest.raises(gr.Error, match="Extra instructions is too long"):
+        start_convert("gpt-x", "x", "", "y" * 1_001, visitor_request())
+
+
+@pytest.mark.parametrize(
+    ("js", "cpp", "stdin", "field"),
+    [
+        ("x" * 20_001, "x", "", "JavaScript"),
+        ("x", "x" * 100_001, "", "C++"),
+        ("x", "x", "y" * 65_537, "stdin"),
+    ],
+)
+def test_start_run_refuses_oversized_input(js, cpp, stdin, field):
+    with pytest.raises(gr.Error, match=f"{re.escape(field)} is too long"):
+        start_run("gpt-x", js, cpp, stdin, visitor_request())
+    assert limits.SLOTS["run"].jobs == {}
+
+
+def test_start_convert_refuses_when_site_busy():
+    for i in range(24):
+        limits.SLOTS["convert"].acquire(f"other{i}", time.time())
+    with pytest.raises(gr.Error, match=re.escape(limits.BUSY)):
+        start_convert("gpt-x", "x", "", "", visitor_request())
+
+
+def test_start_convert_hourly_limit_in_public_mode(monkeypatch):
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    for i in range(20):
+        start_convert("gpt-x", "x", "", "", visitor_request(session=f"s{i}"))
+        finish_convert("gpt-x", "x", "", False, visitor_request(session=f"s{i}"))
+    with pytest.raises(gr.Error, match="You've reached 20 conversions this hour"):
+        start_convert("gpt-x", "x", "", "", visitor_request(session="s20"))
+    start_convert("gpt-x", "x", "", "", visitor_request(host="198.51.100.9", session="s21"))
+
+
+def test_start_and_finish_take_and_free_a_slot():
+    start_convert("gpt-x", "x", "", "", visitor_request(session="c1"))
+    assert "c1" in limits.SLOTS["convert"].jobs
+    finish_convert("gpt-x", "x", "", False, visitor_request(session="c1"))
+    assert "c1" not in limits.SLOTS["convert"].jobs
+    start_run("gpt-x", "x", "int main(){}", "", visitor_request(session="r1"))
+    assert "r1" in limits.SLOTS["run"].jobs
+    finish("gpt-x", "x", "int main(){}", visitor_request(session="r1"))
+    assert "r1" not in limits.SLOTS["run"].jobs
+
+
+def test_start_without_request_uses_local_session():
+    start_convert("gpt-x", "x", "x")
+    assert "local" in limits.SLOTS["convert"].jobs
+
+
+def test_convert_marks_reply_cut_at_length_limit(monkeypatch):
+    def fake(provider_id, model, js_code, *, info=None, **kwargs):
+        yield "```cpp\nint main(){}\n"
+        info["finish_reason"] = "length"
+
+    monkeypatch.setattr(app, "stream_conversion", fake)
+    _cpp, status, *_ = list(run_convert())[-1]
+    assert status == DONE.format(model="gpt-x") + f"\n\n_{limits.REPLY_CUT}_"
+
+
+def test_convert_passes_reply_cap(monkeypatch):
+    seen = {}
+
+    def fake(provider_id, model, js_code, **kwargs):
+        seen.update(kwargs)
+        yield "int main(){}\n"
+
+    monkeypatch.setattr(app, "stream_conversion", fake)
+    list(run_convert())
+    assert seen["max_tokens"] == limits.MAX_REPLY_TOKENS
+    assert isinstance(seen["info"], dict)
+
+
+class QuotaError(Exception):
+    status_code = 429
+
+
+def test_convert_maps_provider_429_to_quota_message(fake_stream):
+    fake_stream(CPP_PIECES[:1], QuotaError("Error code: 429 - rate limited"))
+    results = []
+    expected = limits.quota_message(app.get_provider("groq").label)
+    with pytest.raises(gr.Error, match=re.escape(expected)):
+        for item in run_convert():
+            results.append(item)
+    assert results[-1][1] == FAILED
+
+
+def test_wiring_work_steps_have_concurrency_limits(wired):
+    demo, _, _ = wired
+    fns = {f.fn: f for f in demo.fns.values()}
+    assert (fns[app.convert].concurrency_limit, fns[app.convert].concurrency_id) == (4, "convert")
+    run = fns[app.compile_and_run]
+    assert (run.concurrency_limit, run.concurrency_id) == (2, "run")
+
+
+@pytest.mark.parametrize(("host", "printed"), [("0.0.0.0", True), ("127.0.0.1", False)])
+def test_main_prints_limits_in_public_mode(monkeypatch, capsys, host, printed):
+    monkeypatch.setenv("HOST", host)
+    monkeypatch.setattr(app, "build_ui", lambda: NS(queue=lambda: NS(launch=lambda **kw: None)))
+    app.main()
+    assert (limits.startup_summary() in capsys.readouterr().out) is printed
