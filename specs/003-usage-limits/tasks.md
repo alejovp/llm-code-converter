@@ -46,3 +46,15 @@ network, keys or Docker.
 - `request: gr.Request = None` is injected by Gradio despite `from __future__ import
   annotations` (checked with `gradio.helpers.special_args` on all four handlers).
 - Test suite: 207 passed; `ruff check .` and `ruff format --check .` clean.
+
+Validation round 1 (sdd-reviewer, 2026-11-05): direct API calls skipped the limits; spec
+FR-10/FR-11 added and FR-8 widened, plan updated ("Validation round 1 changes").
+
+- [ ] **T9. Limits core: tests, then `Job` records in `JobSlots` (`claim`, `has_visitor`), `ONE_AT_A_TIME` in public `admit`, `limits.claim`, `NOT_STARTED`, `JOB_TTL` 900 s, code-`"429"` quota errors, singular minute.** FR-8, FR-10, FR-11
+  - Done when: the new `tests/test_limits.py` cases from the plan pass with the existing ones.
+
+- [ ] **T10. Work steps enforce admission: tests, then `convert` and `compile_and_run` re-check sizes, `claim` before any provider or sandbox call, and release in `finally`; `api_visibility="private"` on the six convert/run events.** FR-1, FR-2, FR-10
+  - Done when: the plan's app tests pass (no claim → `NOT_STARTED` and nothing called, oversized direct input refused, slot freed by the work step, private visibility), the existing app tests pass with an autouse claim, and in the browser a normal Compile & run gives `Outputs match` while `/gradio_api/info` lists neither `/convert` nor `/compile_and_run`.
+
+- [ ] **T11. Docs: README (one job at a time per visitor in public mode, direct API calls refused, `FORWARDED_ALLOW_IPS` default wording), AGENTS.md, MEMORY.md.**
+  - Done when: README and AGENTS.md describe FR-10/FR-11 and `api_visibility="private"`.
