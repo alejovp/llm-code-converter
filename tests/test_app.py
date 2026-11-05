@@ -119,12 +119,21 @@ def sandbox_ready(monkeypatch):
     monkeypatch.setattr(runner, "sandbox_problem", lambda: None)
 
 
+REAL_CLAIM = limits.claim
+
+
 @pytest.fixture(autouse=True)
 def fresh_limits(monkeypatch):
     monkeypatch.delenv("HOST", raising=False)
+    monkeypatch.setattr(limits, "claim", lambda action, session, now: True)
     limits.reset()
     yield
     limits.reset()
+
+
+@pytest.fixture
+def real_claim(monkeypatch):
+    monkeypatch.setattr(limits, "claim", REAL_CLAIM)
 
 
 SETUP = runner.RunResult(False, stderr="Docker is not running.", stage="setup")
@@ -1178,7 +1187,7 @@ def test_start_run_refuses_oversized_input(js, cpp, stdin, field):
 
 def test_start_convert_refuses_when_site_busy():
     for i in range(24):
-        limits.SLOTS["convert"].acquire(f"other{i}", time.time())
+        limits.SLOTS["convert"].acquire(f"other{i}", f"visitor{i}", time.time())
     with pytest.raises(gr.Error, match=re.escape(limits.BUSY)):
         start_convert("gpt-x", "x", "", "", visitor_request())
 
@@ -1260,3 +1269,115 @@ def test_main_prints_limits_in_public_mode(monkeypatch, capsys, host, printed):
     monkeypatch.setattr(app, "build_ui", lambda: NS(queue=lambda: NS(launch=lambda **kw: None)))
     app.main()
     assert (limits.startup_summary() in capsys.readouterr().out) is printed
+
+
+def provider_must_not_be_called(*args, **kwargs):
+    pytest.fail("provider contacted")
+    yield ""
+
+
+def test_convert_without_admission_is_refused(real_claim, monkeypatch):
+    monkeypatch.setattr(app, "stream_conversion", provider_must_not_be_called)
+    results = []
+    with pytest.raises(gr.Error, match=re.escape(limits.NOT_STARTED)):
+        for item in convert("groq", "gpt-x", "console.log(1)", "c++20", 0.2, "", visitor_request()):
+            results.append(item)
+    assert results[-1][1] == FAILED
+
+
+def test_convert_runs_once_per_admission_and_frees_the_slot(real_claim, monkeypatch):
+    calls = []
+
+    def fake(*args, **kwargs):
+        calls.append(1)
+        yield "int main(){}\n"
+
+    monkeypatch.setattr(app, "stream_conversion", fake)
+    request = visitor_request(session="c1")
+    start_convert("gpt-x", "x", "", "", request)
+    list(convert("groq", "gpt-x", "console.log(1)", "c++20", 0.2, "", request))
+    assert calls == [1]
+    assert "c1" not in limits.SLOTS["convert"].jobs
+    with pytest.raises(gr.Error, match=re.escape(limits.NOT_STARTED)):
+        list(convert("groq", "gpt-x", "console.log(1)", "c++20", 0.2, "", request))
+    assert calls == [1]
+
+
+def test_convert_closed_early_frees_the_slot(real_claim, monkeypatch):
+    def fake(*args, **kwargs):
+        yield "int a;\n"
+        yield "int b;\n"
+
+    monkeypatch.setattr(app, "stream_conversion", fake)
+    request = visitor_request(session="c2")
+    start_convert("gpt-x", "x", "", "", request)
+    gen = convert("groq", "gpt-x", "console.log(1)", "c++20", 0.2, "", request)
+    next(gen)
+    next(gen)
+    gen.close()
+    assert "c2" not in limits.SLOTS["convert"].jobs
+
+
+def test_convert_refuses_oversized_input_sent_directly(monkeypatch):
+    monkeypatch.setattr(app, "stream_conversion", provider_must_not_be_called)
+    with pytest.raises(gr.Error, match="JavaScript is too long"):
+        list(convert("groq", "gpt-x", "x" * 20_001, "c++20", 0.2, "", visitor_request()))
+    with pytest.raises(gr.Error, match="Extra instructions is too long"):
+        list(convert("groq", "gpt-x", "x", "c++20", 0.2, "y" * 1_001, visitor_request()))
+
+
+def test_compile_and_run_without_admission_is_refused(real_claim, fake_runner):
+    calls = fake_runner(cpp_res=runner.RunResult(True, stdout="1"))
+    with pytest.raises(gr.Error, match=re.escape(limits.NOT_STARTED)):
+        compile_and_run("console.log(1)", "int main(){}", "c++20", "", visitor_request())
+    assert calls["js"] == 0
+
+
+def test_compile_and_run_refuses_oversized_input_sent_directly(fake_runner):
+    calls = fake_runner(cpp_res=runner.RunResult(True, stdout="1"))
+    with pytest.raises(gr.Error, match="stdin is too long"):
+        compile_and_run("console.log(1)", "int main(){}", "c++20", "y" * 70_000, visitor_request())
+    assert calls["js"] == 0
+
+
+def test_compile_and_run_frees_the_slot(real_claim, fake_runner):
+    fake_runner(
+        js_res=runner.RunResult(True, stdout="1\n"), cpp_res=runner.RunResult(True, stdout="1")
+    )
+    request = visitor_request(session="r9")
+    start_run("gpt-x", "x", "int main(){}", "", request)
+    compile_and_run("console.log(1)", "int main(){}", "c++20", "", request)
+    assert "r9" not in limits.SLOTS["run"].jobs
+
+
+def test_wiring_convert_and_run_events_are_not_api_endpoints(wired):
+    demo, _, _ = wired
+    private = {
+        app.start_convert,
+        app.convert,
+        app.finish_convert,
+        app.start_run,
+        app.compile_and_run,
+        app.finish,
+    }
+    found = [f for f in demo.fns.values() if f.fn in private]
+    assert len(found) == 8
+    assert all(f.api_visibility == "private" for f in found)
+
+
+def test_refused_duplicate_work_call_keeps_the_running_job_slot(real_claim, monkeypatch):
+    def fake(*args, **kwargs):
+        yield "int a;\n"
+        yield "int b;\n"
+
+    monkeypatch.setattr(app, "stream_conversion", fake)
+    request = visitor_request(session="c3")
+    start_convert("gpt-x", "x", "", "", request)
+    running = convert("groq", "gpt-x", "console.log(1)", "c++20", 0.2, "", request)
+    next(running)
+    next(running)
+    with pytest.raises(gr.Error, match=re.escape(limits.NOT_STARTED)):
+        list(convert("groq", "gpt-x", "console.log(1)", "c++20", 0.2, "", request))
+    assert "c3" in limits.SLOTS["convert"].jobs
+    running.close()
+    assert "c3" not in limits.SLOTS["convert"].jobs

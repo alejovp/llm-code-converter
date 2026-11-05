@@ -5,6 +5,7 @@ import math
 import os
 import threading
 from collections import deque
+from dataclasses import dataclass
 
 MAX_CHARS = {
     "JavaScript": 20_000,
@@ -18,8 +19,13 @@ WAITING = 20
 PER_HOUR = {"convert": 20, "run": 60}
 NOUN = {"convert": "conversions", "run": "runs"}
 WINDOW = 3600.0
-JOB_TTL = {"convert": 600.0, "run": 300.0}
+JOB_TTL = {"convert": 900.0, "run": 900.0}
 BUSY = "The site is busy. Try again in a minute."
+ONE_AT_A_TIME = {
+    "convert": "You already have a conversion in progress. Wait for it to finish.",
+    "run": "You already have a run in progress. Wait for it to finish.",
+}
+NOT_STARTED = "This request was not started from the page. Reload the page and try again."
 REPLY_CUT = "The reply hit the length limit, so the code may be incomplete."
 
 
@@ -46,7 +52,7 @@ def public_mode() -> bool:
 
 
 def is_quota_error(exc: BaseException) -> bool:
-    return getattr(exc, "status_code", None) == 429
+    return getattr(exc, "status_code", None) == 429 or str(getattr(exc, "code", "")) == "429"
 
 
 def quota_message(provider_label: str) -> str:
@@ -84,23 +90,46 @@ class HourlyLimiter:
         if len(stamps) < self.limit:
             return None
         minutes = max(1, math.ceil((stamps[0] + WINDOW - now) / 60))
-        return f"You've reached {self.limit} {self.noun} this hour. Try again in {minutes} minutes."
+        unit = "minute" if minutes == 1 else "minutes"
+        return f"You've reached {self.limit} {self.noun} this hour. Try again in {minutes} {unit}."
 
     def record(self, visitor: str, now: float) -> None:
         self.stamps.setdefault(visitor, deque()).append(now)
+
+
+@dataclass
+class Job:
+    visitor: str
+    started_at: float
+    claimed: bool = False
 
 
 class JobSlots:
     def __init__(self, capacity: int, ttl: float) -> None:
         self.capacity = capacity
         self.ttl = ttl
-        self.jobs: dict[str, float] = {}
+        self.jobs: dict[str, Job] = {}
 
-    def acquire(self, key: str, now: float) -> bool:
-        self.jobs = {k: t for k, t in self.jobs.items() if now - t < self.ttl}
+    def _expire(self, now: float) -> None:
+        self.jobs = {k: j for k, j in self.jobs.items() if now - j.started_at < self.ttl}
+
+    def acquire(self, key: str, visitor: str, now: float) -> bool:
+        self._expire(now)
         if key not in self.jobs and len(self.jobs) >= self.capacity:
             return False
-        self.jobs[key] = now
+        self.jobs[key] = Job(visitor, now)
+        return True
+
+    def has_visitor(self, visitor: str, now: float) -> bool:
+        self._expire(now)
+        return any(job.visitor == visitor for job in self.jobs.values())
+
+    def claim(self, key: str, now: float) -> bool:
+        self._expire(now)
+        job = self.jobs.get(key)
+        if job is None or job.claimed:
+            return False
+        job.claimed = True
         return True
 
     def release(self, key: str) -> None:
@@ -126,14 +155,21 @@ reset()
 def admit(action: str, visitor: str, session: str, now: float) -> str | None:
     public = public_mode()
     with _LOCK:
-        limiter = LIMITERS[action]
+        limiter, slots = LIMITERS[action], SLOTS[action]
+        if public and slots.has_visitor(visitor, now):
+            return ONE_AT_A_TIME[action]
         if public and (message := limiter.check(visitor, now)):
             return message
-        if not SLOTS[action].acquire(session, now):
+        if not slots.acquire(session, visitor, now):
             return BUSY
         if public:
             limiter.record(visitor, now)
         return None
+
+
+def claim(action: str, session: str, now: float) -> bool:
+    with _LOCK:
+        return SLOTS[action].claim(session, now)
 
 
 def finish(action: str, session: str) -> None:
