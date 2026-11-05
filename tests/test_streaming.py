@@ -33,7 +33,9 @@ def fake_openai(monkeypatch):
 def test_stream_accumulates_and_extracts(fake_openai):
     replies = list(stream_conversion("groq", "some-model", "console.log('hi')", std="c++17"))
     assert len(replies) == 3
-    assert extract_code(replies[-1]) == '#include <iostream>\nint main() { std::cout << "hi\\n"; }\n'
+    assert (
+        extract_code(replies[-1]) == '#include <iostream>\nint main() { std::cout << "hi\\n"; }\n'
+    )
     assert FakeOpenAI.last_kwargs["model"] == "some-model"
     assert FakeOpenAI.last_kwargs["stream"] is True
 
