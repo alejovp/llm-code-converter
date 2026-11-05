@@ -8,25 +8,25 @@ ends with `uv run pytest` green and `uv run ruff check . && uv run ruff format .
 - [x] **T1. Sandbox image: `sandbox/Dockerfile` (`debian:trixie-slim`, apt `g++` and `nodejs`, `WORKDIR /work`, no extra `ENV`).** FR-4, NFR-2
   - Done when: `docker build -t js2cpp-sandbox:1 sandbox/` succeeds on this Mac (arm64), and `docker run --rm js2cpp-sandbox:1 sh -c 'g++ --version; node --version; env -i true && echo ok'` prints g++ 14.x, Node 20.x or later and `ok`.
 
-- [ ] **T2. Limits and command builders: tests, then `SANDBOX_IMAGE`, `BUILD_HINT`, `Limits`, `JS_LIMITS`, `COMPILE_LIMITS`, `RUN_LIMITS`, `docker_args`, `inner_command`.** FR-2, FR-3, FR-4, FR-5, FR-6, FR-7
+- [x] **T2. Limits and command builders: tests, then `SANDBOX_IMAGE`, `BUILD_HINT`, `Limits`, `JS_LIMITS`, `COMPILE_LIMITS`, `RUN_LIMITS`, `docker_args`, `inner_command`.** FR-2, FR-3, FR-4, FR-5, FR-6, FR-7
   - Done when: tests check, for each `Limits`, every flag and value in the plan's `docker_args` block, that the only `-v` is `<workdir>:/work`, that `--privileged`, `--network host` and `-e` never appear, and that `inner_command` starts with `env -i` plus exactly `PATH`, `HOME=/work`, `LANG=C.UTF-8` and contains `timeout -s TERM -k 1 <wall>`; all pass.
 
-- [ ] **T3. Limit reporting: tests, then `limit_from_returncode`, `RunResult.limit` and the new `summary()` text.** FR-8
+- [x] **T3. Limit reporting: tests, then `limit_from_returncode`, `RunResult.limit` and the new `summary()` text.** FR-8
   - Done when: tests cover every row of the plan's exit-code table, 0, 1 and 139 → `None`, and `summary()` with a limit returns `<stage> stopped by the sandbox: <limit> limit after <s>s` while without one it is unchanged; all pass.
 
-- [ ] **T4. Sandbox check: tests, then `sandbox_problem_from` and cached `sandbox_problem`.** FR-9
+- [x] **T4. Sandbox check: tests, then `sandbox_problem_from` and cached `sandbox_problem`.** FR-9
   - Done when: tests cover the three messages of the plan's table and `None` on success, and show `sandbox_problem` runs `docker image inspect js2cpp-sandbox:1` once across two calls (`subprocess.run` monkeypatched, cache cleared per test); all pass.
 
-- [ ] **T5. `_exec` through Docker: tests with `subprocess.run` monkeypatched, then the new `_exec`.** FR-1, FR-10, FR-11
+- [x] **T5. `_exec` through Docker: tests with `subprocess.run` monkeypatched, then the new `_exec`.** FR-1, FR-10, FR-11
   - Done when: tests show exit 125 and `FileNotFoundError` give a `setup` result with Docker's message; `TimeoutExpired` calls `docker kill js2cpp-<hex>` and gives `The sandbox did not respond.`; a normal exit reads `.stdout`/`.stderr` from the work dir clipped at `MAX_OUTPUT`, takes `seconds` from `.ns` (falling back to wall time) and sets `limit` from the exit code; all pass.
 
-- [ ] **T6. `run_js` and `run_cpp` on the sandbox; remove `find_cxx`, `find_js_runtime`, the `CXX` lookup and the warm-up run; the C++ run gets its own dir holding only `main`.** FR-1, FR-4, FR-11
+- [x] **T6. `run_js` and `run_cpp` on the sandbox; remove `find_cxx`, `find_js_runtime`, the `CXX` lookup and the warm-up run; the C++ run gets its own dir holding only `main`.** FR-1, FR-4, FR-11
   - Done when: the existing behavior tests (JS run, compile + run, compile error, timeout, stdin, fast stdin run under 0.1 s) are marked `needs_sandbox` instead of `needs_cxx`/`needs_js` and pass against the real image, a new test shows the run step's `/work` lists only `main`, and the full suite passes.
 
-- [ ] **T7. Hostile program tests (`needs_sandbox`), one per row of the plan's list.** FR-2, FR-3, FR-4, FR-5, FR-6, FR-7, FR-8
+- [x] **T7. Hostile program tests (`needs_sandbox`), one per row of the plan's list.** FR-2, FR-3, FR-4, FR-5, FR-6, FR-7, FR-8
   - Done when: tests pass for: no API key in any readable `/proc/*/environ` and no app process visible; `.env`, `/Users` and `/home` unreadable; sockets to `1.1.1.1:53` and the host fail; fork bomb gives a process error and the next run still works; 4 GiB allocation → `memory`; endless loop → `time`; endless printing → `file size` or `time` with output clipped; `#include "/etc/passwd"` shows only container content; `#include` of the app's `.env` path → "No such file"; `id -u` is not 0 and `CapEff` is 0. Any fix found goes into runner code under this task.
 
-- [ ] **T8. App: tests, then the `Sandbox unavailable` rule in `build_verdict`, Compile & run visible only when `sandbox_problem()` is `None`, startup message in `main()`; existing app tests patch `sandbox_problem`.** FR-9, FR-10
+- [x] **T8. App: tests, then the `Sandbox unavailable` rule in `build_verdict`, Compile & run visible only when `sandbox_problem()` is `None`, startup message in `main()`; existing app tests patch `sandbox_problem`.** FR-9, FR-10
   - Done when: tests show a `setup` result in any of compile, JS or C++ gives `warn` / `Sandbox unavailable` with its message, other verdicts unchanged; `build_ui` hides the button when `sandbox_problem` returns a message and shows it when `None`; `main()` prints `Compile & run is disabled: <message>` (launch monkeypatched); no app test calls Docker; all pass.
 
 - [ ] **T9. Docs: README requirements and security note (Docker + `docker build -t js2cpp-sandbox:1 sandbox/`), `.env.example` comment on `JS2CPP_ALLOW_EXEC`, `AGENTS.md` module map, commands and test count.** NFR-5

@@ -75,6 +75,9 @@ def build_verdict(
     cpp_res: runner.RunResult | None,
     js_res: runner.RunResult | None,
 ) -> Verdict:
+    setup = next((r for r in (comp, cpp_res, js_res) if r is not None and r.stage == "setup"), None)
+    if setup is not None:
+        return Verdict("warn", "Sandbox unavailable", setup.stderr)
     if cpp_res is None:
         return Verdict(
             "differ",
@@ -492,7 +495,7 @@ def build_ui() -> gr.Blocks:
                 "Compile & run",
                 variant="secondary",
                 interactive=False,
-                visible=runner.execution_allowed(),
+                visible=runner.execution_allowed() and runner.sandbox_problem() is None,
                 scale=0,
                 min_width=0,
                 elem_classes=["j2c-run"],
@@ -559,6 +562,8 @@ def build_ui() -> gr.Blocks:
 
 
 def main() -> None:
+    if runner.execution_allowed() and (problem := runner.sandbox_problem()):
+        print(f"Compile & run is disabled: {problem}")
     build_ui().queue().launch(**launch_options())
 
 
