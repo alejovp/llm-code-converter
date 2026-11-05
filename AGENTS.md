@@ -19,7 +19,7 @@ the C++, runs both programs with the same stdin and reports whether stdout match
 | File | Responsibility |
 |---|---|
 | `providers.py` | `Provider` dataclass + `PROVIDERS` registry (openrouter, groq, gemini, ollama). `list_models()` fetches live on every call (page load, provider switch); on failure returns `[]` plus the error, no fallback list. Filters: `filter_openrouter` (price == 0 or `:free`, text output), `filter_chat_models` (drops whisper/tts/guard/embedding…, strips Gemini's `models/` prefix). |
-| `limits.py` | Usage limits (spec 003), no Gradio import: `MAX_CHARS`, `MAX_REPLY_TOKENS`, `RUNNING`, `WAITING`, `PER_HOUR`; `size_problem()`, `is_public()`/`public_mode()` (non-loopback `HOST`), `is_quota_error()` (`status_code == 429`, or `code == "429"` for an error sent inside the stream), `quota_message()`, `startup_summary()`; in-memory `HourlyLimiter` (rolling hour per visitor IP, public mode only) and `JobSlots` (running + waiting per action as `Job(visitor, started_at, claimed)`, 900 s TTL); `admit()` (public mode: one unfinished job per visitor and action, then the hourly limit, then a slot), `claim()` (once per admitted job), `finish()`, all under one lock. |
+| `limits.py` | Usage limits (spec 003), no Gradio import: `MAX_CHARS`, `MAX_REPLY_TOKENS`, `RUNNING`, `WAITING`, `PER_HOUR`; `size_problem()`, `is_public()`/`public_mode()` (non-loopback `HOST`), `is_quota_error()` (`status_code == 429`, or `code == "429"` for an error sent inside the stream), `quota_message()`, `startup_summary()`; in-memory `HourlyLimiter` (rolling hour per visitor IP, public mode only) and `JobSlots` (running + waiting per action as `Job(visitor, started_at, claimed)`, 900 s TTL); `admit()` (public mode: refused while the visitor has a running (claimed) job of the action, then the hourly limit, then the visitor's waiting jobs are replaced and a slot taken), `page_closed()` (frees a page's waiting jobs; wired with `demo.unload(on_page_closed)` in `app.py`), `claim()` (once per admitted job), `finish()`, all under one lock. |
 | `converter.py` | `SYSTEM_PROMPT`/`USER_PROMPT`, `build_messages()`, `stream_conversion()` (yields accumulated reply; `max_tokens` capped, `finish_reason` reported through `info`), `extract_code()` (strips `<think>` blocks, prefers ```cpp fence, tolerates unterminated fence while streaming). `CPP_STANDARDS = c++17/20/23`. |
 | `runner.py` | Every step runs in a throwaway Docker container from the local image `js2cpp-sandbox:1` (`sandbox/Dockerfile`: Debian trixie, g++ 14, Node 20); the host toolchain is never used (spec 002). `docker_args()` (no network, read-only root, only the step's temp dir at `/work`, host uid, no caps, `Limits` per step), `inner_command()` (`env -i` with PATH/HOME/LANG, `timeout`, a `sh` wrapper that sends output to `.stdout`/`.stderr` files and times the program into `.ns`). `run_js()` (node), `run_cpp()` (`g++ -std=… -O2 -Wall`, then the binary alone in a fresh dir). `limit_for()` names the limit only from evidence: no `.rc` file (killed by `timeout`) → time; the step's cgroup counters (`memory.oom_kill`, `pids.max`, read by the wrapper with shell builtins into `.events`) → memory / processes; SIGXFSZ plus a file at the cap → file size; a bare exit code never counts, since programs may exit 124/137/… themselves. `--pull never`. `sandbox_problem()` (cached startup check), 20k output clip, `outputs_match()` (ignores trailing whitespace), `execution_allowed()` via `JS2CPP_ALLOW_EXEC`. |
 | `examples.py` | Sample JS snippets for the UI. |
@@ -36,13 +36,13 @@ public mode), `PORT` (7860). Behind a proxy, Gradio's server reads `FORWARDED_AL
 cp .env.example .env                       # add at least one key
 docker build -t js2cpp-sandbox:1 sandbox/  # once, for Compile & run
 uv run js2cpp                              # launch Gradio at http://127.0.0.1:7860
-uv run pytest                              # 221 tests, fake LLM client; sandbox tests need Docker
+uv run pytest                              # 226 tests, fake LLM client; sandbox tests need Docker
 uv run ruff check . && uv run ruff format .
 ```
 
 ## Status
 - Runs with real Gradio (6.31, locked in `uv.lock`) and converts with real models.
-  221 tests pass (with Docker running and the sandbox image built).
+  226 tests pass (with Docker running and the sandbox image built).
 - Free OpenRouter models often return `429 - Provider returned error` (shared upstream
   rate limits); that's expected, not a bug.
 - The Gemini OpenAI-compatible URL was written from memory; verify once with a real key.

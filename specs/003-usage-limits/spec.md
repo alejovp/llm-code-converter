@@ -90,7 +90,10 @@ Messages:
   request arrives (the page or a direct API call); IF a request skips those checks, THEN THE
   SYSTEM SHALL refuse it with the not-started-from-the-page message.
 - FR-11: WHILE public mode is on, THE SYSTEM SHALL refuse a new action while the same visitor
-  already has an unfinished job of that action, with the one-job-at-a-time message.
+  has a job of that action already running, with the one-job-at-a-time message; a new start
+  from a visitor whose job of that action is still waiting replaces that waiting job.
+- FR-12: WHEN a visitor closes or reloads the page, THE SYSTEM SHALL stop counting that
+  page's waiting jobs toward the waiting limit and FR-11.
 
 ## Non-functional requirements
 - NFR-1: Checking the limits adds at most 5 ms to a request, measured as the median of
@@ -108,6 +111,8 @@ Messages:
 - The limit is reached while a job is waiting: the waiting job still runs; only new requests
   are refused.
 - A provider error other than 429 is shown as today.
+- A visitor reloads while their conversion waits in a full queue: the reload frees the waiting
+  job, and their next Convert is admitted (not refused as "in progress").
 - A script calls the work endpoint directly, or calls it twice after one admitted start:
   refused with the not-started-from-the-page message, and nothing reaches the provider.
 
@@ -125,6 +130,9 @@ Messages:
   the 21st conversion in an hour from one visitor is refused with the hourly-limit message.
 
 ## Decisions
+- 2026-11-05 (validation round 2): FR-11 narrowed to running jobs (a newer start replaces a
+  waiting one) and FR-12 added, after the reviewer showed that a queued job dropped by a
+  closed tab kept its slot and locked its visitor out for 15 minutes.
 - 2026-11-05 (validation round 1): FR-10 and FR-11 added after the reviewer showed that
   direct API calls skipped every limit but FR-4, and that start-only calls could hold job
   slots; FR-8 also covers a 429 sent inside the stream; "1 minute" singular.

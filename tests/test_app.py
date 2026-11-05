@@ -1381,3 +1381,15 @@ def test_refused_duplicate_work_call_keeps_the_running_job_slot(real_claim, monk
     assert "c3" in limits.SLOTS["convert"].jobs
     running.close()
     assert "c3" not in limits.SLOTS["convert"].jobs
+
+
+def test_on_page_closed_frees_the_pages_waiting_jobs():
+    start_convert("gpt-x", "x", "", "", visitor_request(session="gone"))
+    app.on_page_closed(visitor_request(session="gone"))
+    assert "gone" not in limits.SLOTS["convert"].jobs
+    app.on_page_closed(None)
+
+
+def test_wiring_unload_frees_waiting_jobs(wired):
+    demo, _, _ = wired
+    assert any(f.fn is app.on_page_closed for f in demo.fns.values())

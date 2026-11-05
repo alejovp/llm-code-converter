@@ -105,8 +105,10 @@ quota and the server. They always apply:
 
 **Public mode** turns on by itself when `HOST` is not a loopback address (for
 example `HOST=0.0.0.0`). It adds limits per visitor IP: **20 conversions and
-60 Compile & runs per rolling hour**, and **one unfinished job of each kind at a
-time**. The app prints the active limits at startup. Locally (the default
+60 Compile & runs per rolling hour**, and **one running job of each kind at a
+time** (a new start replaces the visitor's job that is still waiting; closing or
+reloading the page frees its waiting jobs). The app prints the active limits at
+startup. Locally (the default
 `127.0.0.1`) there are no per-visitor limits. The counts are kept in memory and
 reset when the app restarts.
 

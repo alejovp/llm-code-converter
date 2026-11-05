@@ -120,9 +120,17 @@ class JobSlots:
         self.jobs[key] = Job(visitor, now)
         return True
 
-    def has_visitor(self, visitor: str, now: float) -> bool:
+    def has_running(self, visitor: str, now: float) -> bool:
         self._expire(now)
-        return any(job.visitor == visitor for job in self.jobs.values())
+        return any(job.visitor == visitor and job.claimed for job in self.jobs.values())
+
+    def drop_waiting(self, visitor: str) -> None:
+        self.jobs = {k: j for k, j in self.jobs.items() if j.claimed or j.visitor != visitor}
+
+    def release_waiting(self, key: str) -> None:
+        job = self.jobs.get(key)
+        if job is not None and not job.claimed:
+            del self.jobs[key]
 
     def claim(self, key: str, now: float) -> bool:
         self._expire(now)
@@ -156,10 +164,12 @@ def admit(action: str, visitor: str, session: str, now: float) -> str | None:
     public = public_mode()
     with _LOCK:
         limiter, slots = LIMITERS[action], SLOTS[action]
-        if public and slots.has_visitor(visitor, now):
+        if public and slots.has_running(visitor, now):
             return ONE_AT_A_TIME[action]
         if public and (message := limiter.check(visitor, now)):
             return message
+        if public:
+            slots.drop_waiting(visitor)
         if not slots.acquire(session, visitor, now):
             return BUSY
         if public:
@@ -175,3 +185,9 @@ def claim(action: str, session: str, now: float) -> bool:
 def finish(action: str, session: str) -> None:
     with _LOCK:
         SLOTS[action].release(session)
+
+
+def page_closed(session: str) -> None:
+    with _LOCK:
+        for slots in SLOTS.values():
+            slots.release_waiting(session)
