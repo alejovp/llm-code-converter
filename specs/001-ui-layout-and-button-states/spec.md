@@ -139,8 +139,9 @@ All other labels keep their current text.
 | Examples | clicks ignored while busy is not `none` |
 
 ## Functional requirements
-- FR-1: THE SYSTEM SHALL arrange the page in the Page order, limit its content to a
-  maximum width of 1200px centered horizontally, and never let the page itself scroll
+- FR-1: THE SYSTEM SHALL arrange the page in the Page order, fix its content width at
+  min(1200px, viewport width) centered horizontally whatever the content (long status or
+  verdict text never changes the width or shifts the action row), and never let the page itself scroll
   horizontally at a supported width; editors and output panels MAY scroll long lines
   inside themselves.
 - FR-2: WHILE the wide layout applies, THE SYSTEM SHALL show the header on one row (title

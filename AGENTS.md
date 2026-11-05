@@ -22,7 +22,7 @@ the C++, runs both programs with the same stdin and reports whether stdout match
 | `converter.py` | `SYSTEM_PROMPT`/`USER_PROMPT`, `build_messages()`, `stream_conversion()` (yields accumulated reply), `extract_code()` (strips `<think>` blocks, prefers ```cpp fence, tolerates unterminated fence while streaming). `CPP_STANDARDS = c++17/20/23`. |
 | `runner.py` | `run_js()` (node, else bun), `run_cpp()` (CXX env → g++ → clang++, `-std=… -O2 -Wall`; runs the binary once untimed before the timed run, because macOS slows the first launch of a new executable), timeouts, 20k output clip, `outputs_match()` (ignores trailing whitespace), `execution_allowed()` via `JS2CPP_ALLOW_EXEC`. |
 | `examples.py` | Sample JS snippets for the UI. |
-| `app.py` | Gradio Blocks (handlers treat `None` inputs as `""`; Gradio 6 sends `None` for unrendered textboxes): provider/model dropdowns (listed models only), streaming Convert + Stop, options (std, temperature, extra instructions, stdin), Compile & run with verdict. Content at most 1200px wide and centred, responsive layout at 480px. Editors fixed at 22 lines (`lines=max_lines` plus a scoped CSS height on `.cm-scroller`, because Gradio re-measures line height after the first edit) and outputs at 12 (via `lines=max_lines`), both scroll inside. Buttons enabled only when usable: one pure `control_states()` rule plus a busy `gr.State`, with start → work → finish chains; `finish` is attached with both `.then` and `.failure` (in Gradio 6.31 `.then` doesn't run after a `gr.Error`). Verdict is a tinted `gr.HTML` strip built by `verdict_html()`. Theme (system fonts, no web fonts) and CSS go to `launch()` via `launch_options()`. Loads `.env` via `find_dotenv(usecwd=True)`. |
+| `app.py` | Gradio Blocks (handlers treat `None` inputs as `""`; Gradio 6 sends `None` for unrendered textboxes): provider/model dropdowns (listed models only), streaming Convert + Stop, options (std, temperature, extra instructions, stdin), Compile & run with verdict. Content width fixed at min(1200px, viewport) and centred, responsive layout at 480px. Editors fixed at 22 lines (`lines=max_lines` plus a scoped CSS height on `.cm-scroller`, because Gradio re-measures line height after the first edit) and outputs at 12 (via `lines=max_lines`), both scroll inside. Buttons enabled only when usable: one pure `control_states()` rule plus a busy `gr.State`, with start → work → finish chains; `finish` is attached with both `.then` and `.failure` (in Gradio 6.31 `.then` doesn't run after a `gr.Error`). Verdict is a tinted `gr.HTML` strip built by `verdict_html()`. Theme (system fonts, no web fonts) and CSS go to `launch()` via `launch_options()`. Loads `.env` via `find_dotenv(usecwd=True)`. |
 
 ## Config (.env at repo root, see .env.example)
 `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_BASE_URL`,
@@ -32,13 +32,13 @@ the C++, runs both programs with the same stdin and reports whether stdout match
 ```bash
 cp .env.example .env                       # add at least one key
 uv run js2cpp                              # launch Gradio at http://127.0.0.1:7860
-uv run pytest                              # 97 tests, fake LLM client, no network
+uv run pytest                              # 102 tests, fake LLM client, no network
 uv run ruff check . && uv run ruff format .
 ```
 
 ## Status
 - Runs with real Gradio (6.31, locked in `uv.lock`) and converts with real models.
-  97 unit tests pass.
+  102 unit tests pass.
 - Free OpenRouter models often return `429 - Provider returned error` (shared upstream
   rate limits); that's expected, not a bug.
 - The Gemini OpenAI-compatible URL was written from memory; verify once with a real key.
