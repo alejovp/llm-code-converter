@@ -423,6 +423,10 @@ def finish(
     return ["none", *_controls(model, js_code, cpp_code, "none")]
 
 
+def on_page_closed(request: gr.Request = None) -> None:
+    limits.page_closed(_session(request))
+
+
 def _fmt(label: str, res: runner.RunResult | None) -> str:
     if res is None:
         return ""
@@ -649,6 +653,8 @@ def build_ui() -> gr.Blocks:
 
         for name, btn in example_btns.items():
             btn.click(partial(example_update, name), busy, js_code, queue=False)
+
+        demo.unload(on_page_closed)
 
     return demo
 

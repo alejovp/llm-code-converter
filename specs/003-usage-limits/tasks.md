@@ -58,3 +58,17 @@ FR-10/FR-11 added and FR-8 widened, plan updated ("Validation round 1 changes").
 
 - [x] **T11. Docs: README (one job at a time per visitor in public mode, direct API calls refused, `FORWARDED_ALLOW_IPS` default wording), AGENTS.md, MEMORY.md.**
   - Done when: README and AGENTS.md describe FR-10/FR-11 and `api_visibility="private"`.
+
+Validation round 2 (sdd-reviewer, 2026-11-05): a dropped queued job locked its visitor out
+for 15 minutes; FR-11 narrowed and FR-12 added, plan updated ("Validation round 2 changes").
+
+- [x] **T12. Waiting jobs: tests, then `has_running`, `drop_waiting`, `release_waiting`, the replace rule in public `admit`, `page_closed`, `on_page_closed` wired with `demo.unload`.** FR-5, FR-11, FR-12
+  - Done when: the plan's round-2 tests pass with the existing ones, and a live check with public mode and a full queue shows that a visitor whose waiting job's page was closed is admitted again at once.
+
+- [x] **T13. Docs: README and AGENTS.md describe "running job" for one-at-a-time and the unload release.**
+  - Done when: both mention that a newer start replaces a waiting job and that closing the page frees it.
+- T12 live check (probe on 127.0.0.1:7877, public mode forced, running limit 1, fake 30 s
+  model, two Playwright contexts with `X-Forwarded-For` 192.0.2.1 and .2):
+  - A was admitted and running; B was admitted and waiting.
+  - Closing B's context fired `demo.unload` with B's session, and B's waiting job was freed.
+  - Closing A's later left A's running (claimed) job for the work step to release.

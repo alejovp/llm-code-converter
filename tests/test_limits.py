@@ -114,18 +114,32 @@ def test_job_slots_capacity_release_and_ttl():
     assert slots.acquire("d", "v4", 101.5)
 
 
-def test_job_slots_claim_once_and_visitor_lookup():
+def test_job_slots_claim_once_and_running_lookup():
     slots = limits.JobSlots(5, ttl=100.0)
     slots.acquire("a", "v1", 0.0)
-    assert slots.has_visitor("v1", 1.0) and not slots.has_visitor("v2", 1.0)
+    assert not slots.has_running("v1", 1.0)
     assert slots.claim("a", 1.0)
+    assert slots.has_running("v1", 1.0) and not slots.has_running("v2", 1.0)
     assert not slots.claim("a", 2.0)
     assert not slots.claim("unknown", 2.0)
     slots.acquire("b", "v2", 0.0)
     assert not slots.claim("b", 100.5)
-    assert not slots.has_visitor("v2", 100.5)
     slots.release("a")
-    assert not slots.has_visitor("v1", 3.0)
+    assert not slots.has_running("v1", 3.0)
+
+
+def test_job_slots_free_only_waiting_jobs():
+    slots = limits.JobSlots(5, ttl=100.0)
+    slots.acquire("w1", "v", 0.0)
+    slots.acquire("w2", "v", 0.0)
+    slots.acquire("r", "v", 0.0)
+    slots.claim("r", 1.0)
+    slots.acquire("other", "v2", 0.0)
+    slots.drop_waiting("v")
+    assert set(slots.jobs) == {"r", "other"}
+    slots.release_waiting("r")
+    slots.release_waiting("other")
+    assert set(slots.jobs) == {"r"}
 
 
 def test_slot_capacities_and_ttl_match_plan():
@@ -142,9 +156,10 @@ def test_claim_needs_an_admitted_job():
     assert not limits.claim("run", "s1", 1002.0)
 
 
-def test_one_job_at_a_time_per_visitor_in_public_mode(monkeypatch):
+def test_one_running_job_at_a_time_per_visitor_in_public_mode(monkeypatch):
     monkeypatch.setenv("HOST", "0.0.0.0")
     assert limits.admit("run", "v", "tab1", 1000.0) is None
+    assert limits.claim("run", "tab1", 1000.5)
     assert limits.admit("run", "v", "tab2", 1001.0) == limits.ONE_AT_A_TIME["run"]
     assert limits.ONE_AT_A_TIME["run"] == (
         "You already have a run in progress. Wait for it to finish."
@@ -154,6 +169,24 @@ def test_one_job_at_a_time_per_visitor_in_public_mode(monkeypatch):
     assert limits.LIMITERS["run"].stamps["v"] == limits.deque([1000.0])
     limits.finish("run", "tab1")
     assert limits.admit("run", "v", "tab2", 1002.0) is None
+
+
+def test_new_start_replaces_the_visitors_waiting_job(monkeypatch):
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    assert limits.admit("convert", "v", "old", 1000.0) is None
+    assert limits.admit("convert", "v", "new", 1010.0) is None
+    assert set(limits.SLOTS["convert"].jobs) == {"new"}
+    assert not limits.claim("convert", "old", 1011.0)
+    assert limits.claim("convert", "new", 1011.0)
+
+
+def test_page_closed_frees_waiting_jobs_only():
+    limits.admit("convert", "v", "page", 1000.0)
+    limits.admit("run", "v", "page", 1000.0)
+    limits.claim("run", "page", 1001.0)
+    limits.page_closed("page")
+    assert "page" not in limits.SLOTS["convert"].jobs
+    assert "page" in limits.SLOTS["run"].jobs
 
 
 def test_several_tabs_allowed_locally():

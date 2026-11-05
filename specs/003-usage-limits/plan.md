@@ -190,3 +190,35 @@ Tests:
 - A code-`"429"` error maps to the quota message, and the singular minute.
 - In the browser: a normal Compile & run still works, and `/gradio_api/info` no longer lists
   `/convert` or `/compile_and_run`.
+
+## Validation round 2 changes (FR-11, FR-12)
+The reviewer reproduced it live: a conversion waiting in a full queue was dropped by Gradio
+when its tab closed, so no `finally` or finish step ran. Its slot was held for `JOB_TTL`
+(900 s), and the visitor's next start was refused as "in progress".
+
+- `admit` in public mode: the visitor is refused with `ONE_AT_A_TIME` only when they hold a
+  **claimed** (running) job of the action. Unclaimed (waiting) jobs of that visitor are
+  released first, so the new start replaces them (FR-11). If the old page later reaches its
+  work step, its claim fails and it gets `NOT_STARTED`. That's the expected cost of "newest
+  wins", and it also ends a script's self-lockout (round-2 observation 1).
+- `JobSlots.has_running(visitor, now)` replaces `has_visitor`. `JobSlots.drop_waiting(visitor)`
+  and `release_waiting(key)` free unclaimed jobs only.
+- `limits.page_closed(session)`: `release_waiting` for both actions. It is wired with
+  `demo.unload(on_page_closed)`, where `on_page_closed(request: gr.Request = None)` takes the
+  session from the request (FR-12). It frees only waiting jobs: a running job finishes and
+  frees its slot in the work step's `finally`.
+- Round-2 observation 2 (a client calling its own finish step to free a running slot) is
+  accepted. It needs the session hash, it only affects that client's own visitor, and the
+  hourly limit still counts every start.
+
+| Decision | Rejected | Why |
+|---|---|---|
+| Newer start replaces the visitor's waiting job | Shorter TTL for waiting jobs | Any TTL short enough to stop the lockout would also expire honest jobs waiting in a full queue; replacing needs no timing. |
+| `demo.unload` frees the page's waiting jobs | Waiting for the TTL | A dropped job would otherwise fill one of the 20 waiting places for 15 minutes (FR-5). |
+
+Tests:
+- `admit` replaces a waiting job of the same visitor, and refuses while their job is claimed.
+- `page_closed` frees waiting jobs but not running ones.
+- `on_page_closed` uses the request's session.
+- The unload event is wired.
+- In the browser: closing a page that holds a waiting job frees its slot.
