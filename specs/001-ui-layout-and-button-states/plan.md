@@ -218,7 +218,7 @@ CSS (`build_css(TOKENS)`), all selectors scoped by `j2c-` classes:
 - Tokens: `:root { --j2c-<token>: <light> }` and `.dark { --j2c-<token>: <dark> }`.
   The element carrying `.dark` is confirmed in T10; the selector is a bare class so it
   works on `body` or the app root.
-- `.gradio-container { max-width: 1200px !important; margin: 0 auto; }` and
+- `.gradio-container { width: 100% !important; max-width: 1200px !important; margin: 0 auto !important; }` and
   `min-width: 0` on flex children, so long lines scroll inside editors and panels and the
   page never scrolls sideways (FR-1).
 - `@media (min-width: 480px)`: header, editors and outputs rows `flex-wrap: nowrap`;
@@ -276,13 +276,15 @@ requested (NFR-2).
 | Fix round after T10: editors also get a scoped CSS height on `.j2c-editors .cm-scroller` (the fallback above), keeping `lines=max_lines=22`. | Rely on `lines=max_lines` alone. | Gradio sets an inline `min/max-height` of line height × 23 and re-measures the line height after the first content change (14px at mount, 18.19px later), so the editor went from 322px to 418.3px and the action row moved 97px. `!important` overrides the inline style. |
 | Fix round after T10: per-chunk `convert` yields skip the status; only `start_convert` sets "Converting…". | Yield "Converting…" with every chunk. | A chunk already in flight when Stop runs reset the status to "Converting…" after "Conversion stopped." (1 in 7 Stops in T10), against FR-12. |
 | Fix round after T10: hide the empty verdict area with `:not(:has(.j2c-verdict))`. | `:empty`, or toggling `visible` from every handler that sets the verdict. | `:empty` never matched (the class is on Gradio's wrapper, leaving a 20px block plus a 16px gap); `:has()` needs no handler changes. |
-| Fix round after T10: `contain: inline-size` on the `j2c-js`/`j2c-cpp` blocks in `.j2c-editors` and `.j2c-outputs`. | `width: 100%` on `.gradio-container`, or `min-width: 0`/`overflow: hidden` on ancestors. | `.gradio-container` is shrink-to-fit, so the default example's longest editor line set its min-content width (420.8px at 390px, FR-1); containment drops that contribution and long lines scroll inside the editor, while `width: 100%` would widen the 1440px layout from 966.5px to 1200px. |
+| Fix round after T10: `contain: inline-size` on the `j2c-js`/`j2c-cpp` blocks in `.j2c-editors` and `.j2c-outputs`. | `width: 100%` on `.gradio-container`, or `min-width: 0`/`overflow: hidden` on ancestors. | `.gradio-container` is shrink-to-fit, so the default example's longest editor line set its min-content width (420.8px at 390px, FR-1); containment drops that contribution and long lines scroll inside the editor, while `width: 100%` would widen the 1440px layout from 966.5px to 1200px. Validation fix round 2 later adopted `width: 100%` by user decision, fixing the width at min(1200px, viewport). |
 | One pure `control_states()` plus a thin `control_updates()` wrapper. | Per-handler ad hoc `gr.update(interactive=...)`. | One rule from the Control states table, exhaustively testable (NFR-3) without Gradio running. |
 | Busy tracked in `gr.State` and output by every step that changes it, together with all controls. | Infer busy from button interactivity or from change events alone. | State is readable server-side; outputting controls with each transition removes ordering races with change events. |
 | Click → `start_*` (queue=False, trigger_mode="once") → work → `finish`. | Disabling the button inside the long-running handler. | The quick step disables controls before the queue picks up the job, so a second click cannot start a second action (FR-11). |
 | `convert` yields the restored state before raising `gr.Error`, and `finish` is attached with both `.then` and `.failure` and recomputes from live values; Stop restores controls itself. | Rely only on `.then` after an error, or catch and swallow the error. | A cancelled event may skip its `.then`, and in Gradio 6.31 `.then` does not run after `gr.Error`; restoring on every path does not depend on that. Swallowing would lose today's red error toast (FR-12). |
 | Validation fix round 1: Stop only records `stop_requested = gr.State(False)` and disables Stop; busy stays `converting` until the cancelled job really ends, when `finish_convert` (on `.then` and `.failure`) sets "Conversion stopped.", resets the flag and restores the controls; `start_convert` also resets the flag. | Stop sets busy `none` and restores the controls at once (previous design). | Gradio's `/cancel` waits for the task, which a sync generator only leaves at its next yield (up to ~60s of silent reasoning); confirmed in Gradio 6.31 that `finish` fires only then, not at the click. Re-enabling Convert earlier let a click start no conversion and left "Converting…" with busy `none`. Stop touches no other control, so if its reply lands after `finish` nothing stays locked. |
 | Validation fix round 1: `build_verdict(comp, cpp_res, js_res)` drops the unused `js_code`; row 2 stays decided by `js_res is None` (the caller skips `run_js` for blank JavaScript). Streaming skips in `convert` are counted from the controls list instead of `range(7)`. | Decide row 2 from `js_code`. | One source of truth for row 2; same Verdicts precedence; the skip count cannot drift from the outputs. |
+| Validation fix round 2: fixed content width with `.gradio-container { width: 100% !important; max-width: 1200px !important; margin: 0 auto !important; }` (FR-1). | A container sized by its content (966.5px wide at 1440px). | The content-sized container grew up to 1200px with long status or verdict text and shifted the layout, against FR-1. |
+| Validation fix round 2: streaming guard for empty extractions in `convert`. A blank extraction mid-stream never replaces C++ already shown (yields `gr.skip()` for `cpp_code`); the first yield still clears the editor; the final yield uses the final extraction, and an empty result there gives the "no code" ending; on a stream error the code last shown is kept (FR-12). | Change `extract_code` in `converter.py`. | `extract_code` returns "" while an opening fence is incomplete, which blanked the editor mid-stream; `converter.py` is out of scope. |
 | `compile_and_run` catches unexpected exceptions into the warn verdict. | Raise `gr.Error`. | Spec's last Verdicts row requires a verdict, and controls are restored by `finish`. |
 | Verdict as `gr.HTML` from `verdict_html` with `html.escape`. | `gr.Markdown` verdict. | Markdown would interpret markup in compiler or JS error output; HTML allows the hidden `data-outcome` marker (FR-14). |
 | Examples as one small secondary button per example with a busy-aware handler. | Keep `gr.Examples`. | `gr.Examples` writes into the editor with no hook to ignore clicks while busy (Control states table); buttons also sit naturally under the editors. |
@@ -291,6 +293,15 @@ requested (NFR-2).
 | System font stacks as plain strings. | Gradio default fonts (`LocalFont`/`GoogleFont`). | Those request font files (NFR-2). |
 | Text size via one `gr.themes.Size` with every step equal to the body size. | Override each theme size variable one by one. | Collapses every framework size to body in one place, so only title, body and code sizes remain (FR-6). |
 | Control-state test loops over all 192 combinations in one test. | `pytest.mark.parametrize` over the product. | Same coverage (NFR-3) without inflating the reported test count by 192. |
+
+## Known limitations (accepted by the user)
+- **Stop delay.** With reasoning models, Stop only takes effect once the model emits
+  content, because `converter.py` yields only on content (about 58s observed with
+  qwen3.5:4b). The UI stays consistent and locked until the cancelled job ends. No time
+  limit is added and `converter.py` is not changed.
+- **Truncation just above 480px.** Between 480px and the width where they fit, the
+  Provider and Model values are truncated, because the header stays on one row from 480px
+  up (FR-2).
 
 ## Gradio facts to confirm while implementing (fallback in brackets)
 - `trigger_mode="once"` on `.click` [rely on the disabled button and the queue's default

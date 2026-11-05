@@ -8,11 +8,13 @@ longer adds value.
 - v1 working: paste JS, pick a free LLM (provider + model), stream the C++ conversion.
 - Compile & run: compiles the C++, runs both programs with the same stdin and reports
 whether stdout matches.
-- Providers: OpenRouter, Groq, Gemini, Ollama. 97 unit tests pass.
+- Providers: OpenRouter, Groq, Gemini, Ollama. 102 unit tests pass.
 - SDD adopted: `docs/constitution.md` approved (6 principles).
 - Spec 001 (UI layout and button states, `specs/001-ui-layout-and-button-states/`): spec, plan
-and tasks approved 2026-11-04; implemented in app.py + tests/test_app.py on branch
-`feat/ui-layout-and-button-states`.
+and tasks approved 2026-11-04; implemented and validated (all 14 FRs pass) 2026-11-05 on branch
+`feat/ui-layout-and-button-states`, pushed; PR/merge is the user's call.
+- Known limitations (accepted): Stop waits for the model's first content with reasoning models
+(~58s seen); Provider/Model values truncate just above 480px.
 - Agents: sdd-coordinator, sdd-planner, sdd-implementer, sdd-reviewer; skills sdd, feature.
 
 ## Decisions (and why)
@@ -37,8 +39,12 @@ is the check that follows. Editors are the focus; the verdict is a quiet tinted 
 - Pass system font stacks as plain strings to the theme, so no web fonts are fetched.
 - In Gradio 6.31 `.then` does not run after a `gr.Error`: also attach cleanup with `.failure`.
 - Don't stop dev servers with a broad `pkill`: stop them by their own PID.
+- `.gradio-container` sizes to its content: set `width: 100%` with the max-width for a fixed width.
+- Gradio's `/cancel` waits for the job to end; a generator stops only at its next yield.
+- `extract_code` returns "" while an opening fence is incomplete: never overwrite shown code with it.
 
 ## Next steps
 
+- Review and merge `feat/ui-layout-and-button-states` (user).
 - Smoke-test each provider with a real key (Gemini URL still unverified).
 - Auto-repair loop: send compile errors or output diffs back to the model, retry up to N.

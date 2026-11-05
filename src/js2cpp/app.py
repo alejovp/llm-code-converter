@@ -149,7 +149,7 @@ CODE_LINE_HEIGHT = "1.4"
 EDITOR_HEIGHT = f"calc({EDITOR_LINES} * {CODE_LINE_HEIGHT} * {CODE_SIZE} + 10px)"
 
 LAYOUT_CSS = """
-.gradio-container { max-width: 1200px !important; margin: 0 auto !important; }
+.gradio-container { width: 100% !important; max-width: 1200px !important; margin: 0 auto !important; }
 .j2c-header > *, .j2c-editors > *, .j2c-outputs > *, .j2c-actions > * { min-width: 0 !important; }
 .j2c-editors .j2c-js, .j2c-editors .j2c-cpp, .j2c-outputs .j2c-js, .j2c-outputs .j2c-cpp { contain: inline-size; }
 .j2c-title h1 { font-size: TITLE; font-weight: 700; margin: 0; }
@@ -320,7 +320,7 @@ def start_convert(model: str | None, js_code: str | None, cpp_code: str | None) 
 def convert(provider_id, model, js_code, std, temperature, extra):
     js_code, extra = js_code or "", extra or ""
     streaming = [gr.skip() for _ in range(2 + len(_controls(model, js_code, "", "none")))]
-    cpp = ""
+    cpp = shown = ""
     try:
         if not model:
             raise ValueError("No model selected.")
@@ -329,9 +329,13 @@ def convert(provider_id, model, js_code, std, temperature, extra):
             provider_id, model, js_code, std=std, temperature=temperature, extra_instructions=extra
         ):
             cpp = extract_code(reply)
+            if is_blank(cpp) and not is_blank(shown):
+                yield [gr.skip(), *streaming]
+                continue
+            shown = cpp
             yield [cpp, *streaming]
     except Exception as exc:
-        yield [cpp, FAILED, "none", *_controls(model, js_code, cpp, "none")]
+        yield [shown, FAILED, "none", *_controls(model, js_code, shown, "none")]
         raise gr.Error(str(exc)) from exc
     status = DONE.format(model=model) if cpp.strip() else NO_CODE
     yield [cpp, status, "none", *_controls(model, js_code, cpp, "none")]

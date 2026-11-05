@@ -302,6 +302,19 @@ def test_css_holds_tokens_layout_and_no_external_fonts():
         assert forbidden not in css
 
 
+def test_css_fixes_container_width_whatever_the_content():
+    css = build_css(TOKENS)
+    rules = re.findall(r"(?m)^\.gradio-container \{([^}]*)\}", css)
+    assert len(rules) == 1
+    props = {
+        name.strip(): value.strip()
+        for name, value in (decl.split(":", 1) for decl in rules[0].split(";") if decl.strip())
+    }
+    assert props["width"].startswith("100%")
+    assert props["max-width"] == "1200px !important"
+    assert props["margin"].startswith("0 auto")
+
+
 def test_css_sizes_examples_row_items_to_their_content():
     css = build_css(TOKENS)
     assert ".j2c-examples > * { flex: 0 0 auto !important; width: auto !important; }" in css
@@ -541,6 +554,42 @@ def test_convert_without_code_reports_no_code(fake_stream):
     assert status == NO_CODE
     assert busy == "none"
     assert interactive(controls) == [True, False, False, True, True]
+
+
+def test_convert_keeps_streamed_cpp_when_a_partial_reply_extracts_to_nothing(fake_stream):
+    fake_stream(["```\nint a;\n```\n", "\n```cpp\n", "int b;\n"])
+    results = list(run_convert())
+    assert [item[0] for item in results] == ["", "int a;\n", SKIP, "int b;\n", "int b;\n"]
+    assert results[-1][1] == DONE.format(model="gpt-x")
+
+
+def test_convert_stopped_after_empty_extraction_leaves_last_code_shown(fake_stream):
+    fake_stream(["int main() { return 0; }\n", "```"])
+    gen = run_convert()
+    streamed = [next(gen)[0] for _ in range(3)]
+    gen.close()
+    assert streamed == ["", "int main() { return 0; }\n", SKIP]
+
+
+def test_convert_ending_with_empty_extraction_clears_cpp_and_reports_no_code(fake_stream):
+    fake_stream(["int main() { return 0; }\n", "```"])
+    cpp, status, busy, *controls = list(run_convert())[-1]
+    assert cpp == ""
+    assert status == NO_CODE
+    assert busy == "none"
+    assert interactive(controls) == [True, False, False, True, True]
+
+
+def test_convert_error_after_empty_extraction_keeps_code_shown(fake_stream):
+    fake_stream(["int main() { return 0; }\n", "```"], RuntimeError("boom"))
+    results = []
+    with pytest.raises(gr.Error, match="boom"):
+        for item in run_convert():
+            results.append(item)
+    cpp, status, busy, *controls = results[-1]
+    assert cpp == "int main() { return 0; }\n"
+    assert status == FAILED
+    assert interactive(controls) == [True, False, True, True, True]
 
 
 def test_convert_error_restores_controls_then_raises(fake_stream):
