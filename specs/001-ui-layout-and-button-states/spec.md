@@ -107,10 +107,12 @@ warn-text exists.
 |---|---|
 | Title (heading) | JavaScript → C++ |
 | Subtitle | Pick a free model, convert, then run both programs to check they agree. |
+| Subtitle, Compile & run unavailable | Pick a free model and convert JavaScript to modern C++. |
 | Status, loading | Loading models… |
 | Status, model-count suffix | <n> models available. |
 | Status, converting | Converting… |
 | Status, done | Done with `<model>`. Hit Compile & run to verify it. (model in inline code, no bold) |
+| Status, done, Compile & run unavailable | Done with `<model>`. |
 | Status, no code | The model returned no code. Try another model. |
 | Status, stopped | Conversion stopped. |
 | Status, failed | Conversion failed. |
@@ -217,8 +219,9 @@ All other labels keep their current text.
   Compile & run stays disabled until the conversion ends.
 - User edits the C++ during a run: the verdict that arrives describes the code at run
   start and is cleared at the next C++ edit.
-- Code execution disabled by configuration: Compile & run stays hidden as today; the rest
-  of the spec applies to the other controls.
+- Code execution disabled by configuration (or the sandbox unavailable): Compile & run, the
+  stdin box, the verdict strip and the outputs row are hidden, and the subtitle and done status
+  use their "Compile & run unavailable" texts; the rest of the spec applies to the other controls.
 - A red error notification from the UI framework is not a verdict color and does not break
   FR-5.
 

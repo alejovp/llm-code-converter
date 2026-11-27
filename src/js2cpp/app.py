@@ -251,9 +251,16 @@ def launch_options() -> dict:
 LOADING = "Loading models…"
 CONVERTING = "Converting…"
 DONE = "Done with `{model}`. Hit Compile & run to verify it."
+DONE_CONVERT_ONLY = "Done with `{model}`."
+SUBTITLE = "Pick a free model, convert, then run both programs to check they agree."
+SUBTITLE_CONVERT_ONLY = "Pick a free model and convert JavaScript to modern C++."
 NO_CODE = "The model returned no code. Try another model."
 STOPPED = "Conversion stopped."
 FAILED = "Conversion failed."
+
+
+def can_run() -> bool:
+    return runner.execution_allowed() and runner.sandbox_problem() is None
 
 
 def models_status(status_text: str, models: list[str], warning: str | None) -> str:
@@ -394,7 +401,8 @@ def convert(provider_id, model, js_code, std, temperature, extra, request: gr.Re
     finally:
         if claimed:
             limits.finish("convert", _session(request))
-    status = DONE.format(model=model) if cpp.strip() else NO_CODE
+    done = DONE if can_run() else DONE_CONVERT_ONLY
+    status = done.format(model=model) if cpp.strip() else NO_CODE
     if info.get("finish_reason") == "length":
         status += f"\n\n_{limits.REPLY_CUT}_"
     yield [cpp, status, "none", *_controls(model, js_code, cpp, "none")]
@@ -505,14 +513,12 @@ def refresh_controls(
 def build_ui() -> gr.Blocks:
     first_id = DEFAULT_PROVIDER if DEFAULT_PROVIDER in PROVIDERS else next(iter(PROVIDERS))
     first_example = next(iter(EXAMPLES.values()))
+    runs = can_run()
 
     with gr.Blocks(title="JS → C++ converter") as demo:
         with gr.Row(elem_classes=["j2c-header"], equal_height=True):
             with gr.Column(elem_classes=["j2c-title"], scale=3, min_width=0):
-                gr.Markdown(
-                    "# JavaScript → C++\n"
-                    "Pick a free model, convert, then run both programs to check they agree."
-                )
+                gr.Markdown(f"# JavaScript → C++\n{SUBTITLE if runs else SUBTITLE_CONVERT_ONLY}")
             provider = gr.Dropdown(
                 _provider_choices(),
                 value=first_id,
@@ -564,7 +570,7 @@ def build_ui() -> gr.Blocks:
                 lines=3,
                 placeholder="e.g. use int64_t for integers, avoid exceptions, or paste a compiler error to fix",
             )
-            stdin = gr.Textbox(label="stdin for both programs", lines=2)
+            stdin = gr.Textbox(label="stdin for both programs", lines=2, visible=runs)
 
         with gr.Row(elem_classes=["j2c-actions"]):
             convert_btn = gr.Button(
@@ -577,15 +583,17 @@ def build_ui() -> gr.Blocks:
                 "Compile & run",
                 variant="secondary",
                 interactive=False,
-                visible=runner.execution_allowed() and runner.sandbox_problem() is None,
+                visible=runs,
                 scale=0,
                 min_width=0,
                 elem_classes=["j2c-run"],
             )
 
-        verdict = gr.HTML("", elem_classes=["j2c-verdict-area"], container=False, padding=False)
+        verdict = gr.HTML(
+            "", elem_classes=["j2c-verdict-area"], container=False, padding=False, visible=runs
+        )
 
-        with gr.Row(elem_classes=["j2c-outputs"]):
+        with gr.Row(elem_classes=["j2c-outputs"], visible=runs):
             with gr.Column(min_width=0):
                 js_out = gr.Textbox(
                     label="JavaScript output", lines=12, max_lines=12, elem_classes=["j2c-js"]

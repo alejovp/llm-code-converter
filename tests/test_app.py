@@ -1393,3 +1393,56 @@ def test_on_page_closed_frees_the_pages_waiting_jobs():
 def test_wiring_unload_frees_waiting_jobs(wired):
     demo, _, _ = wired
     assert any(f.fn is app.on_page_closed for f in demo.fns.values())
+
+
+def run_only_blocks(blocks):
+    stdin = next(b for b in blocks if getattr(b, "label", None) == "stdin for both programs")
+    verdict = next(b for b in blocks if has_class(b, "j2c-verdict-area"))
+    outputs = next(b for b in blocks if has_class(b, "j2c-outputs"))
+    return [stdin, verdict, outputs]
+
+
+@pytest.mark.parametrize(
+    ("allowed", "problem", "shown"),
+    [(False, None, False), (True, "Docker is not running.", False), (True, None, True)],
+)
+def test_build_ui_run_only_blocks_follow_run_button(monkeypatch, allowed, problem, shown):
+    monkeypatch.setattr(app, "list_models", lambda _: pytest.fail("list_models called"))
+    monkeypatch.setattr(runner, "execution_allowed", lambda: allowed)
+    monkeypatch.setattr(runner, "sandbox_problem", lambda: problem)
+    blocks = list(walk(app.build_ui()))
+    assert [b.visible for b in run_only_blocks(blocks)] == [shown, shown, shown]
+
+
+def test_convert_only_texts():
+    assert app.SUBTITLE == (
+        "Pick a free model, convert, then run both programs to check they agree."
+    )
+    assert app.SUBTITLE_CONVERT_ONLY == "Pick a free model and convert JavaScript to modern C++."
+    assert app.DONE_CONVERT_ONLY.format(model="gpt-x") == "Done with `gpt-x`."
+
+
+@pytest.mark.parametrize(("allowed", "problem"), [(False, None), (True, "Docker is not running.")])
+def test_convert_done_omits_run_hint_when_runs_unavailable(
+    fake_stream, monkeypatch, allowed, problem
+):
+    monkeypatch.setattr(runner, "execution_allowed", lambda: allowed)
+    monkeypatch.setattr(runner, "sandbox_problem", lambda: problem)
+    fake_stream(CPP_PIECES)
+    assert list(run_convert())[-1][1] == app.DONE_CONVERT_ONLY.format(model="gpt-x")
+
+
+@pytest.mark.parametrize(
+    ("allowed", "problem", "subtitle"),
+    [
+        (False, None, "SUBTITLE_CONVERT_ONLY"),
+        (True, "No Docker.", "SUBTITLE_CONVERT_ONLY"),
+        (True, None, "SUBTITLE"),
+    ],
+)
+def test_build_ui_subtitle_matches_run_availability(monkeypatch, allowed, problem, subtitle):
+    monkeypatch.setattr(app, "list_models", lambda _: pytest.fail("list_models called"))
+    monkeypatch.setattr(runner, "execution_allowed", lambda: allowed)
+    monkeypatch.setattr(runner, "sandbox_problem", lambda: problem)
+    texts = [b.value for b in walk(app.build_ui()) if isinstance(b, gr.Markdown)]
+    assert f"# JavaScript → C++\n{getattr(app, subtitle)}" in texts

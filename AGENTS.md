@@ -23,37 +23,45 @@ the C++, runs both programs with the same stdin and reports whether stdout match
 | `converter.py` | `SYSTEM_PROMPT`/`USER_PROMPT`, `build_messages()`, `stream_conversion()` (yields accumulated reply; `max_tokens` capped, `finish_reason` reported through `info`), `extract_code()` (strips `<think>` blocks, prefers ```cpp fence, tolerates unterminated fence while streaming). `CPP_STANDARDS = c++17/20/23`. |
 | `runner.py` | Every step runs in a throwaway Docker container from the local image `js2cpp-sandbox:1` (`sandbox/Dockerfile`: Debian trixie, g++ 14, Node 20); the host toolchain is never used (spec 002). `docker_args()` (no network, read-only root, only the step's temp dir at `/work`, host uid, no caps, `Limits` per step), `inner_command()` (`env -i` with PATH/HOME/LANG, `timeout`, a `sh` wrapper that sends output to `.stdout`/`.stderr` files and times the program into `.ns`). `run_js()` (node), `run_cpp()` (`g++ -std=… -O2 -Wall`, then the binary alone in a fresh dir). `limit_for()` names the limit only from evidence: no `.rc` file (killed by `timeout`) → time; the step's cgroup counters (`memory.oom_kill`, `pids.max`, read by the wrapper with shell builtins into `.events`) → memory / processes; SIGXFSZ plus a file at the cap → file size; a bare exit code never counts, since programs may exit 124/137/… themselves. `--pull never`. `sandbox_problem()` (cached startup check), 20k output clip, `outputs_match()` (ignores trailing whitespace), `execution_allowed()` via `JS2CPP_ALLOW_EXEC`. |
 | `examples.py` | Sample JS snippets for the UI. |
-| `app.py` | Gradio Blocks (handlers treat `None` inputs as `""`; Gradio 6 sends `None` for unrendered textboxes): provider/model dropdowns (listed models only), streaming Convert + Stop, options (std, temperature, extra instructions, stdin), Compile & run with verdict. Content width fixed at min(1200px, viewport) and centred, responsive layout at 480px. Editors fixed at 22 lines (`lines=max_lines` plus a scoped CSS height on `.cm-scroller`, because Gradio re-measures line height after the first edit) and outputs at 12 (via `lines=max_lines`), both scroll inside. Buttons enabled only when usable: one pure `control_states()` rule plus a busy `gr.State`, with start → work → finish chains; the start steps check size, hourly and busy limits through `limits` and refuse with `gr.Error` (they are queued with `concurrency_limit=None`, because Gradio 6.31 shows a `gr.Error` from a `queue=False` step only as a bare "Error"), the work steps are attached with `.success` (explicitly only after an accepted start) and carry `concurrency_limit` 4 / 2, the work steps re-check sizes and `limits.claim()` the admitted job before any provider or sandbox call (so a direct call is refused with `NOT_STARTED`) and free the slot in `finally` when they claimed it, the finish steps also free it, and all eight convert/run events have `api_visibility="private"` (not API endpoints); `finish` is attached with both `.then` and `.failure` (in Gradio 6.31 `.then` doesn't run after a `gr.Error`). Verdict is a tinted `gr.HTML` strip built by `verdict_html()`. Theme (system fonts, no web fonts) and CSS go to `launch()` via `launch_options()`. Loads `.env` via `find_dotenv(usecwd=True)`. |
+| `app.py` | Gradio Blocks (handlers treat `None` inputs as `""`; Gradio 6 sends `None` for unrendered textboxes): provider/model dropdowns (listed models only), streaming Convert + Stop, options (std, temperature, extra instructions, stdin), Compile & run with verdict. Content width fixed at min(1200px, viewport) and centred, responsive layout at 480px. Editors fixed at 22 lines (`lines=max_lines` plus a scoped CSS height on `.cm-scroller`, because Gradio re-measures line height after the first edit) and outputs at 12 (via `lines=max_lines`), both scroll inside. Buttons enabled only when usable: one pure `control_states()` rule plus a busy `gr.State`, with start → work → finish chains; the start steps check size, hourly and busy limits through `limits` and refuse with `gr.Error` (they are queued with `concurrency_limit=None`, because Gradio 6.31 shows a `gr.Error` from a `queue=False` step only as a bare "Error"), the work steps are attached with `.success` (explicitly only after an accepted start) and carry `concurrency_limit` 4 / 2, the work steps re-check sizes and `limits.claim()` the admitted job before any provider or sandbox call (so a direct call is refused with `NOT_STARTED`) and free the slot in `finally` when they claimed it, the finish steps also free it, and all eight convert/run events have `api_visibility="private"` (not API endpoints); `finish` is attached with both `.then` and `.failure` (in Gradio 6.31 `.then` doesn't run after a `gr.Error`). Verdict is a tinted `gr.HTML` strip built by `verdict_html()`. `can_run()` (execution allowed and sandbox ready) decides at build time whether the run button, stdin box, verdict and outputs row are shown, and picks the subtitle and done status (`SUBTITLE`/`DONE` or their `_CONVERT_ONLY` variants). Theme (system fonts, no web fonts) and CSS go to `launch()` via `launch_options()`. Loads `.env` via `find_dotenv(usecwd=True)`. |
 
 ## Config (.env at repo root, see .env.example)
 `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_BASE_URL`,
 `DEFAULT_PROVIDER`, `JS2CPP_ALLOW_EXEC` (default 1), `HOST` (default 127.0.0.1; non-loopback =
 public mode), `PORT` (7860). Behind a proxy, Gradio's server reads `FORWARDED_ALLOW_IPS`
-(by default the loopback addresses) to trust `X-Forwarded-For`.
+(by default the loopback addresses) to trust `X-Forwarded-For`. Provider keys may also come
+from the host's secret environment variables (e.g. Hugging Face Space secrets).
 
 ## Commands
 ```bash
 cp .env.example .env                       # add at least one key
 docker build -t js2cpp-sandbox:1 sandbox/  # once, for Compile & run
 uv run js2cpp                              # launch Gradio at http://127.0.0.1:7860
-uv run pytest                              # 226 tests, fake LLM client; sandbox tests need Docker
+uv run pytest                              # 236 tests, fake LLM client; sandbox tests need Docker
 uv run ruff check . && uv run ruff format .
+deploy/huggingface/push.sh <user>/<space>  # Convert-only public Space, see deploy/huggingface/README.md
 ```
 
 ## Status
 - Runs with real Gradio (6.31, locked in `uv.lock`) and converts with real models.
-  226 tests pass (with Docker running and the sandbox image built).
+  236 tests pass (with Docker running and the sandbox image built).
 - Free OpenRouter models often return `429 - Provider returned error` (shared upstream
   rate limits); that's expected, not a bug.
 - The Gemini OpenAI-compatible URL was written from memory; verify once with a real key.
+- Public site: a Convert-only Hugging Face Space (`deploy/huggingface/`): Docker SDK,
+  `HOST=0.0.0.0`, `JS2CPP_ALLOW_EXEC=0`, `FORWARDED_ALLOW_IPS=*`, keys as Space secrets.
+  Not deployed yet; its post-deploy checks (incl. whether `X-Forwarded-For` can be faked)
+  are in its README.
 
 ## Next steps (in order)
 1. Smoke-test each provider with a real key.
 2. Auto-repair loop: on compile error or output mismatch, send the error/diff back to the
    model and retry up to N times (new function in `converter.py`, button/toggle in UI).
-3. Deployment on an Oracle Always Free ARM VM (HTTPS reverse proxy, `HOST` public); rerun
-   the spec 002 T10 checks there and confirm cgroup v2.
-4. Nice to have: compare several models on the same input.
+3. Deploy the Convert-only Space and run its checks (deploy/huggingface/README.md).
+4. Public Compile & run on an Oracle Always Free ARM VM (HTTPS reverse proxy, `HOST`
+   public; launch script on `feat/oracle-vm-script`); rerun the spec 002 T10 checks there
+   and confirm cgroup v2.
+5. Nice to have: compare several models on the same input.
 
 ## Conventions
 - Keep core modules free of UI imports; `app.py` stays thin.
@@ -62,7 +70,7 @@ uv run ruff check . && uv run ruff format .
 - Ruff: line length 100, E501 ignored, `ruff format` for code.
 - The app binds to 127.0.0.1 by default; executed code runs only inside the Docker sandbox,
   with no unsandboxed fallback. A public `HOST` turns on public mode (hourly limits per
-  visitor, spec 003).
+  visitor, spec 003); a public site without the sandbox must run with `JS2CPP_ALLOW_EXEC=0`.
 - On Windows, js2cpp runs inside WSL2; native Windows is not supported.
 
 ## Workflow
