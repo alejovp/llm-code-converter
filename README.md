@@ -3,6 +3,11 @@
 Paste JavaScript, pick a free model, get modern C++ back, then compile and run
 both programs side by side to check the translation actually behaves the same.
 
+> **For the moment, *Compile & run* is only available when you run js2cpp on
+> your own machine** (it needs Docker for its sandbox). The public site on
+> Hugging Face Spaces is Convert-only: it converts JavaScript to C++ but never
+> compiles or runs code.
+
 ```
 js2cpp/
 ├── pyproject.toml
@@ -18,6 +23,11 @@ js2cpp/
 ```
 
 ## Quick start
+
+```bash
+git clone https://github.com/alejovp/llm-code-converter.git
+cd llm-code-converter
+```
 
 Requirements: [uv](https://docs.astral.sh/uv/). For the *Compile & run* check,
 also install Docker (Docker Desktop, OrbStack or Docker Engine) and build the
@@ -64,7 +74,7 @@ entry in `PROVIDERS` in `providers.py`.
    prints exactly what `node` would (including JS number formatting quirks),
    and streams the reply into the editor. `<think>` blocks from reasoning
    models and surrounding chatter are stripped.
-2. **Compile & run** compiles with `g++ -std=c++20 -O2 -Wall`, runs the binary
+2. **Compile & run** (local only for now) compiles with `g++ -std=c++20 -O2 -Wall`, runs the binary
    and the original JavaScript with `node` and the same stdin, and tells you
    whether the outputs match, plus timings. Each step runs in its own throwaway
    container (see Security).
