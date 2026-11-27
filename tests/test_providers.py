@@ -2,6 +2,7 @@ from js2cpp.providers import (
     filter_chat_models,
     filter_openrouter,
     get_provider,
+    offered_providers,
 )
 
 
@@ -49,3 +50,31 @@ def test_every_status_text_ends_a_sentence(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     for provider_id in ("openrouter", "groq", "gemini", "ollama"):
         assert get_provider(provider_id).status_text().endswith(".")
+
+
+KEY_ENVS = ("OPENROUTER_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY", "OLLAMA_BASE_URL")
+
+
+def offered_ids(public):
+    return [p.id for p in offered_providers(public)]
+
+
+def test_local_mode_offers_every_provider(monkeypatch):
+    for name in KEY_ENVS:
+        monkeypatch.delenv(name, raising=False)
+    assert offered_ids(False) == ["openrouter", "groq", "gemini", "ollama"]
+
+
+def test_public_mode_offers_only_configured_providers(monkeypatch):
+    for name in KEY_ENVS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GROQ_API_KEY", "x")
+    assert offered_ids(True) == ["groq"]
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://ollama:11434/v1")
+    assert offered_ids(True) == ["groq", "ollama"]
+
+
+def test_public_mode_without_any_configured_provider_offers_all(monkeypatch):
+    for name in KEY_ENVS:
+        monkeypatch.delenv(name, raising=False)
+    assert offered_ids(True) == ["openrouter", "groq", "gemini", "ollama"]

@@ -1446,3 +1446,16 @@ def test_build_ui_subtitle_matches_run_availability(monkeypatch, allowed, proble
     monkeypatch.setattr(runner, "sandbox_problem", lambda: problem)
     texts = [b.value for b in walk(app.build_ui()) if isinstance(b, gr.Markdown)]
     assert f"# JavaScript → C++\n{getattr(app, subtitle)}" in texts
+
+
+def test_build_ui_public_mode_offers_only_configured_providers(monkeypatch):
+    monkeypatch.setattr(app, "list_models", lambda _: pytest.fail("list_models called"))
+    for name in ("OPENROUTER_API_KEY", "GEMINI_API_KEY", "OLLAMA_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GROQ_API_KEY", "x")
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    dropdown = next(
+        b for b in walk(app.build_ui()) if isinstance(b, gr.Dropdown) and b.label == "Provider"
+    )
+    assert [value for _, value in dropdown.choices] == ["groq"]
+    assert dropdown.value == "groq"

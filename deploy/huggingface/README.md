@@ -36,13 +36,15 @@ uncommitted changes.
    uvx hf spaces secrets add <user>/<space> -s OPENROUTER_API_KEY -s GROQ_API_KEY -s GEMINI_API_KEY
    ```
    `-s NAME` reads the value from the environment, so it doesn't land in shell history.
-   Add only the keys you have; a provider without a key says so in the app.
+   Add only the keys you have: in public mode the page offers only the providers
+   with a key (and Ollama only if `OLLAMA_BASE_URL` is set as a variable).
 4. Push:
    ```bash
    deploy/huggingface/push.sh <user>/<space>
    ```
-   The Space builds the image and starts. The build log shows
-   `Public mode: 20 conversions and 60 runs per visitor per hour; …`.
+   The Space builds the image and starts. Its log starts with the active limits
+   (`Public mode: … conversions … per visitor per hour; …`); the run figures in that
+   line don't apply here, since runs are off.
 
 ## Update and roll back
 
@@ -56,8 +58,8 @@ uncommitted changes.
 
 The hourly limits count per visitor IP. Gradio's server (uvicorn) only takes the
 visitor IP from `X-Forwarded-For` when the direct peer is in `FORWARDED_ALLOW_IPS`.
-Without it, every visitor would look like the HF proxy and share one bucket of 20
-conversions per hour. The container is reachable only through the HF proxy, so the
+Without it, every visitor would look like the HF proxy and share one hourly
+bucket of conversions. The container is reachable only through the HF proxy, so the
 image sets `FORWARDED_ALLOW_IPS=*`. With `*`, uvicorn uses the **leftmost**
 `X-Forwarded-For` entry. That is the real visitor if HF builds the header itself, but a
 visitor could fake it if HF keeps a header the client sent. Check it after each first
@@ -71,8 +73,9 @@ the free-tier quotas of your keys; a fix would need a code change (a follow-up).
    modern C++."
 2. A conversion with each configured provider streams C++ and ends with
    "Done with `<model>`."
-3. Per-visitor limit: run 21 conversions from one browser (a short example and a fast
-   Groq model); the 21st is refused with the hourly-limit message. A second network
+3. Per-visitor limit: from one browser, run one more conversion than the hourly
+   limit in the log's `Public mode:` line (a short example and a fast Groq model);
+   the last one is refused with the hourly-limit message. A second network
    (a phone on mobile data) can still convert, so the count isn't shared.
 4. Spoofing: with the limit reached, add a fake `X-Forwarded-For: 203.0.113.7` header
    (for example with a header-editing browser extension) and try again. Still refused:
@@ -84,5 +87,5 @@ the free-tier quotas of your keys; a fix would need a code change (a follow-up).
   takes a few seconds to wake up (the first page load is slow).
 - The counts of spec 003 are kept in memory, so a restart or wake-up resets them.
 - The Space repo is public: anyone can read its code (not its secrets).
-- Ollama appears in the provider list but has no server here; picking it shows a
-  listing error.
+- The provider list shows only the providers whose key is a Space secret; with no
+  key at all it shows every provider, each saying what is missing.
