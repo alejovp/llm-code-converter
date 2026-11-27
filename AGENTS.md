@@ -37,14 +37,14 @@ from the host's secret environment variables (e.g. Hugging Face Space secrets).
 cp .env.example .env                       # add at least one key
 docker build -t js2cpp-sandbox:1 sandbox/  # once, for Compile & run
 uv run js2cpp                              # launch Gradio at http://127.0.0.1:7860
-uv run pytest                              # 236 tests, fake LLM client; sandbox tests need Docker
+uv run pytest                              # 237 tests, fake LLM client; sandbox tests need Docker
 uv run ruff check . && uv run ruff format .
 deploy/huggingface/push.sh <user>/<space>  # Convert-only public Space, see deploy/huggingface/README.md
 ```
 
 ## Status
 - Runs with real Gradio (6.31, locked in `uv.lock`) and converts with real models.
-  236 tests pass (with Docker running and the sandbox image built).
+  237 tests pass (with Docker running and the sandbox image built).
 - Free OpenRouter models often return `429 - Provider returned error` (shared upstream
   rate limits); that's expected, not a bug.
 - The Gemini OpenAI-compatible URL was written from memory; verify once with a real key.
