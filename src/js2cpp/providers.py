@@ -103,7 +103,7 @@ class Provider:
         if self.is_configured:
             return f"**{self.label}** ready (`{self.api_key_env}` found)."
         return (
-            f"**{self.label}** needs `{self.api_key_env}` in your `.env`. "
+            f"**{self.label}** needs `{self.api_key_env}` (in `.env` or as an environment variable). "
             f"Get a free key at {self.signup_url}"
         )
 

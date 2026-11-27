@@ -86,7 +86,8 @@ entry in `PROVIDERS` in `providers.py`.
 > | Largest file written | 16 MiB | 64 MiB | 16 MiB |
 >
 > The app listens on 127.0.0.1 only by default. Set `JS2CPP_ALLOW_EXEC=0` to
-> turn *Compile & run* off entirely.
+> turn *Compile & run* off entirely (its button, stdin box, verdict and output panels
+> are hidden, as they are when the sandbox is unavailable).
 
 ## Usage limits and public mode
 
@@ -125,6 +126,9 @@ Behind a reverse proxy on the same machine (for example Caddy), the visitor IP
 comes from the proxy's `X-Forwarded-For` header. Gradio's web server trusts
 that header only from addresses in `FORWARDED_ALLOW_IPS` (by default the
 loopback addresses), so visitors can't fake their IP.
+
+A Convert-only public site runs on Hugging Face Spaces (no code is executed there,
+so no Docker is needed); see [deploy/huggingface/README.md](deploy/huggingface/README.md).
 
 ## Development
 

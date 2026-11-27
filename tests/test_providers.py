@@ -33,3 +33,12 @@ def test_key_detection(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "x")
     assert get_provider("groq").is_configured
     assert get_provider("ollama").is_configured  # local, no key
+
+
+def test_missing_key_text_names_env_and_signup(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    provider = get_provider("groq")
+    assert provider.status_text() == (
+        f"**{provider.label}** needs `GROQ_API_KEY` (in `.env` or as an environment variable). "
+        f"Get a free key at {provider.signup_url}"
+    )

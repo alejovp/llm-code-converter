@@ -10,7 +10,8 @@ Non-negotiable principles. A change that breaks one is rejected, or this file is
    that can be called and tested without the UI.
 4. **Tests with what's installed.** `uv run pytest` passes with the locked dev dependencies
    only: no network, no API keys, no new packages. Tests needing node or g++ skip if missing.
-5. **User data stays protected.** API keys come only from `.env` and are never logged, shown
-   or committed; user code goes only to the chosen provider; the app binds to 127.0.0.1 by default, and a
-   public address is allowed only with the sandbox (spec 002) and usage limits (spec 003).
+5. **User data stays protected.** API keys come only from `.env` or the host's secret
+   environment variables and are never logged, shown or committed; user code goes only to the
+   chosen provider; the app binds to 127.0.0.1 by default, and a public address is allowed only
+   with usage limits (spec 003), plus the sandbox (spec 002) whenever Compile & run is enabled.
 6. **English everywhere.** Code, identifiers, comments, docs, specs and UI text are in English.
