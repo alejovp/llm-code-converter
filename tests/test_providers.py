@@ -40,5 +40,12 @@ def test_missing_key_text_names_env_and_signup(monkeypatch):
     provider = get_provider("groq")
     assert provider.status_text() == (
         f"**{provider.label}** needs `GROQ_API_KEY` (in `.env` or as an environment variable). "
-        f"Get a free key at {provider.signup_url}"
+        f"Get a free key at <{provider.signup_url}>."
     )
+
+
+def test_every_status_text_ends_a_sentence(monkeypatch):
+    for name in ("OPENROUTER_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    for provider_id in ("openrouter", "groq", "gemini", "ollama"):
+        assert get_provider(provider_id).status_text().endswith(".")

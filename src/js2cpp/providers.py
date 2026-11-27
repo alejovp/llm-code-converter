@@ -104,7 +104,7 @@ class Provider:
             return f"**{self.label}** ready (`{self.api_key_env}` found)."
         return (
             f"**{self.label}** needs `{self.api_key_env}` (in `.env` or as an environment variable). "
-            f"Get a free key at {self.signup_url}"
+            f"Get a free key at <{self.signup_url}>."
         )
 
 
