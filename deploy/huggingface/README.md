@@ -37,14 +37,15 @@ uncommitted changes.
    ```
    `-s NAME` reads the value from the environment, so it doesn't land in shell history.
    Add only the keys you have: in public mode the page offers only the providers
-   with a key (and Ollama only if `OLLAMA_BASE_URL` is set as a variable).
+   with a key (and Ollama only if `OLLAMA_BASE_URL` is set as a variable). Visitors
+   never see key names, URLs or provider error details; those go to the Space log.
 4. Push:
    ```bash
    deploy/huggingface/push.sh <user>/<space>
    ```
    The Space builds the image and starts. Its log starts with the active limits
-   (`Public mode: … conversions … per visitor per hour; …`); the run figures in that
-   line don't apply here, since runs are off.
+   (`Public mode: … conversions per visitor per hour; …`), conversion limits only,
+   since runs are off.
 
 ## Update and roll back
 
@@ -88,4 +89,4 @@ the free-tier quotas of your keys; a fix would need a code change (a follow-up).
 - The counts of spec 003 are kept in memory, so a restart or wake-up resets them.
 - The Space repo is public: anyone can read its code (not its secrets).
 - The provider list shows only the providers whose key is a Space secret; with no
-  key at all it shows every provider, each saying what is missing.
+  key at all it shows every provider, each marked "isn't available on this site".

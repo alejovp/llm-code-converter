@@ -123,7 +123,9 @@ startup. Locally (the default
 `127.0.0.1`) there are no per-visitor limits. The counts are kept in memory and
 reset when the app restarts. Public mode also offers only the providers that are
 set up (a key, or `OLLAMA_BASE_URL` for Ollama), since visitors can't add keys; if
-none is, all are listed with what each one needs.
+none is, all are listed as not available. Visitors never see key names, provider
+URLs or model-listing error details (the details go to the server log), and when
+*Compile & run* is unavailable the startup line lists conversion limits only.
 
 Conversions and Compile & runs can only be started from the page. Their events
 are not published as API endpoints, and the server runs a job only if the page's
@@ -137,7 +139,9 @@ or provider.
 Behind a reverse proxy on the same machine (for example Caddy), the visitor IP
 comes from the proxy's `X-Forwarded-For` header. Gradio's web server trusts
 that header only from addresses in `FORWARDED_ALLOW_IPS` (by default the
-loopback addresses), so visitors can't fake their IP.
+loopback addresses), so with that setup visitors can't fake their IP. Behind a
+proxy that isn't on the same machine (such as Hugging Face Spaces), whether the
+header can be faked depends on that proxy; see the Space guide.
 
 A Convert-only public site runs on Hugging Face Spaces (no code is executed there,
 so no Docker is needed); see [deploy/huggingface/README.md](deploy/huggingface/README.md).

@@ -62,7 +62,19 @@ def quota_message(provider_label: str) -> str:
     )
 
 
-def startup_summary() -> str:
+RUN_ONLY_CAPS = ("C++", "stdin")
+
+
+def startup_summary(runs: bool = True) -> str:
+    if not runs:
+        caps = ", ".join(
+            f"{name} {cap:,}" for name, cap in MAX_CHARS.items() if name not in RUN_ONLY_CAPS
+        )
+        return (
+            f"Public mode: {PER_HOUR['convert']} {NOUN['convert']} per visitor per hour; "
+            f"{RUNNING['convert']} {NOUN['convert']} at once, {WAITING} waiting; "
+            f"input caps in characters: {caps}; model reply {MAX_REPLY_TOKENS:,} tokens."
+        )
     caps = ", ".join(f"{name} {cap:,}" for name, cap in MAX_CHARS.items())
     return (
         f"Public mode: {PER_HOUR['convert']} {NOUN['convert']} and {PER_HOUR['run']} "
