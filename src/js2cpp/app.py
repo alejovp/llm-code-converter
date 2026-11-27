@@ -262,6 +262,7 @@ SUBTITLE_CONVERT_ONLY = "Pick a free model and convert JavaScript to modern C++.
 NO_CODE = "The model returned no code. Try another model."
 STOPPED = "Conversion stopped."
 FAILED = "Conversion failed."
+MODELS_UNAVAILABLE = "Couldn't list models right now. Try another provider or reload later."
 
 
 def can_run() -> bool:
@@ -302,7 +303,11 @@ def start_loading(js_code: str | None, cpp_code: str | None) -> list:
 
 def load_models(provider_id: str, js_code: str | None, cpp_code: str | None) -> list:
     models, warning = list_models(provider_id)
-    status = models_status(get_provider(provider_id).status_text(), models, warning)
+    public = limits.public_mode()
+    if public and warning:
+        print(f"{provider_id}: {warning}", flush=True)
+        warning = MODELS_UNAVAILABLE
+    status = models_status(get_provider(provider_id).status_text(public), models, warning)
     return _models_result(status, "none", models, js_code, cpp_code)
 
 
@@ -677,7 +682,7 @@ def main() -> None:
     if runner.execution_allowed() and (problem := runner.sandbox_problem()):
         print(f"Compile & run is disabled: {problem}")
     if limits.public_mode():
-        print(limits.startup_summary())
+        print(limits.startup_summary(runs=can_run()))
     build_ui().queue().launch(**launch_options())
 
 

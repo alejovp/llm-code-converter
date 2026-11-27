@@ -104,7 +104,11 @@ class Provider:
             return self.is_configured
         return bool(self.base_url_env and os.getenv(self.base_url_env))
 
-    def status_text(self) -> str:
+    def status_text(self, public: bool = False) -> str:
+        if public:
+            if self.is_set_up:
+                return f"**{self.label}** ready."
+            return f"**{self.label}** isn't available on this site."
         if self.api_key_env is None:
             return f"**{self.label}** runs locally at `{self.base_url}` (no key needed)."
         if self.is_configured:

@@ -78,3 +78,15 @@ def test_public_mode_without_any_configured_provider_offers_all(monkeypatch):
     for name in KEY_ENVS:
         monkeypatch.delenv(name, raising=False)
     assert offered_ids(True) == ["openrouter", "groq", "gemini", "ollama"]
+
+
+def test_public_status_texts_never_show_urls_or_env_names(monkeypatch):
+    for name in KEY_ENVS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GROQ_API_KEY", "x")
+    groq, gemini, ollama = (get_provider(p) for p in ("groq", "gemini", "ollama"))
+    assert groq.status_text(public=True) == f"**{groq.label}** ready."
+    assert gemini.status_text(public=True) == f"**{gemini.label}** isn't available on this site."
+    assert ollama.status_text(public=True) == f"**{ollama.label}** isn't available on this site."
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://10.0.0.5:11434/v1")
+    assert ollama.status_text(public=True) == f"**{ollama.label}** ready."

@@ -15,7 +15,8 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 
 stage=$(mktemp -d)
-trap 'rm -rf "$stage"' EXIT INT TERM
+trap 'rm -rf "$stage"' EXIT
+trap 'exit 130' INT TERM
 
 git archive HEAD pyproject.toml uv.lock src | tar -x -C "$stage"
 cp deploy/huggingface/space/Dockerfile deploy/huggingface/space/README.md "$stage/"

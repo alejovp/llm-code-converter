@@ -1459,3 +1459,26 @@ def test_build_ui_public_mode_offers_only_configured_providers(monkeypatch):
     )
     assert [value for _, value in dropdown.choices] == ["groq"]
     assert dropdown.value == "groq"
+
+
+def test_load_models_public_mode_hides_provider_details(monkeypatch):
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://10.0.0.5:11434/v1")
+    detail = "Couldn't list models (Connection refused for url 'http://10.0.0.5:11434/v1/models')."
+    monkeypatch.setattr(app, "list_models", lambda _: ([], detail))
+    status = app.load_models("ollama", "", "")[0]
+    assert "10.0.0.5" not in status
+    assert status == f"**{app.get_provider('ollama').label}** ready.\n\n_{app.MODELS_UNAVAILABLE}_"
+    assert (
+        app.MODELS_UNAVAILABLE
+        == "Couldn't list models right now. Try another provider or reload later."
+    )
+
+
+@pytest.mark.parametrize("runs", [True, False])
+def test_main_summary_names_runs_only_when_runs_possible(monkeypatch, capsys, runs):
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    monkeypatch.setattr(app, "can_run", lambda: runs)
+    monkeypatch.setattr(app, "build_ui", lambda: NS(queue=lambda: NS(launch=lambda **kw: None)))
+    app.main()
+    assert limits.startup_summary(runs=runs) in capsys.readouterr().out

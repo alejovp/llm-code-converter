@@ -259,3 +259,12 @@ def test_completion_criterion_local_vs_public(monkeypatch, host, refused_at):
             refused = n
         limits.finish("convert", f"s{n}")
     assert refused == refused_at
+
+
+def test_startup_summary_without_runs_names_only_conversion_limits():
+    text = limits.startup_summary(runs=False)
+    assert text == (
+        "Public mode: 20 conversions per visitor per hour; 4 conversions at once, "
+        "20 waiting; input caps in characters: JavaScript 20,000, Extra instructions 1,000; "
+        "model reply 8,192 tokens."
+    )
