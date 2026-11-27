@@ -86,6 +86,7 @@ class Provider:
     signup_url: str
     model_filter: ModelFilter = filter_all
     extra_headers: dict[str, str] = field(default_factory=dict)
+    base_url_env: str | None = None
 
     @property
     def api_key(self) -> str | None:
@@ -96,6 +97,12 @@ class Provider:
     @property
     def is_configured(self) -> bool:
         return self.api_key is not None
+
+    @property
+    def is_set_up(self) -> bool:
+        if self.api_key_env is not None:
+            return self.is_configured
+        return bool(self.base_url_env and os.getenv(self.base_url_env))
 
     def status_text(self) -> str:
         if self.api_key_env is None:
@@ -142,11 +149,19 @@ PROVIDERS: dict[str, Provider] = {
             base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1"),
             api_key_env=None,
             signup_url="https://ollama.com/download",
+            base_url_env="OLLAMA_BASE_URL",
         ),
     )
 }
 
 DEFAULT_PROVIDER = os.getenv("DEFAULT_PROVIDER", "openrouter")
+
+
+def offered_providers(public: bool) -> list[Provider]:
+    providers = list(PROVIDERS.values())
+    if not public:
+        return providers
+    return [p for p in providers if p.is_set_up] or providers
 
 
 def get_provider(provider_id: str) -> Provider:

@@ -121,7 +121,9 @@ time** (a new start replaces the visitor's job that is still waiting; closing or
 reloading the page frees its waiting jobs). The app prints the active limits at
 startup. Locally (the default
 `127.0.0.1`) there are no per-visitor limits. The counts are kept in memory and
-reset when the app restarts.
+reset when the app restarts. Public mode also offers only the providers that are
+set up (a key, or `OLLAMA_BASE_URL` for Ollama), since visitors can't add keys; if
+none is, all are listed with what each one needs.
 
 Conversions and Compile & runs can only be started from the page. Their events
 are not published as API endpoints, and the server runs a job only if the page's

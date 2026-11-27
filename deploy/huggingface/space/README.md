@@ -13,5 +13,5 @@ short_description: Convert JavaScript to modern C++ with free LLMs
 Paste JavaScript, pick a free model, get modern C++ back.
 
 This Space runs the **Convert** step only: *Compile & run* is turned off here, so no
-submitted code is ever executed. Public-mode usage limits apply (20 conversions per
-visitor per rolling hour, one running conversion at a time).
+submitted code is ever executed. Usage limits apply per visitor: a number of
+conversions per rolling hour and one running conversion at a time.

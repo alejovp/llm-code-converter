@@ -17,7 +17,12 @@ load_dotenv(find_dotenv(usecwd=True))
 from . import limits, runner  # noqa: E402
 from .converter import CPP_STANDARDS, extract_code, stream_conversion  # noqa: E402
 from .examples import EXAMPLES  # noqa: E402
-from .providers import DEFAULT_PROVIDER, PROVIDERS, get_provider, list_models  # noqa: E402
+from .providers import (  # noqa: E402
+    DEFAULT_PROVIDER,
+    get_provider,
+    list_models,
+    offered_providers,
+)
 
 BUSY_STATES = ("none", "loading", "converting", "running")
 
@@ -302,7 +307,7 @@ def load_models(provider_id: str, js_code: str | None, cpp_code: str | None) -> 
 
 
 def _provider_choices() -> list[tuple[str, str]]:
-    return [(p.label, p.id) for p in PROVIDERS.values()]
+    return [(p.label, p.id) for p in offered_providers(limits.public_mode())]
 
 
 def _controls(
@@ -511,7 +516,8 @@ def refresh_controls(
 
 
 def build_ui() -> gr.Blocks:
-    first_id = DEFAULT_PROVIDER if DEFAULT_PROVIDER in PROVIDERS else next(iter(PROVIDERS))
+    offered = [provider_id for _, provider_id in _provider_choices()]
+    first_id = DEFAULT_PROVIDER if DEFAULT_PROVIDER in offered else offered[0]
     first_example = next(iter(EXAMPLES.values()))
     runs = can_run()
 
