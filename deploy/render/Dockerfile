@@ -16,10 +16,10 @@ COPY --chown=user src ./src
 RUN uv sync --frozen --no-dev
 
 ENV HOST=0.0.0.0 \
-    PORT=7860 \
+    PORT=10000 \
     JS2CPP_ALLOW_EXEC=0 \
-    FORWARDED_ALLOW_IPS=* \
+    FORWARDED_ALLOW_IPS=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1,::1 \
     GRADIO_ANALYTICS_ENABLED=False \
     PYTHONUNBUFFERED=1
-EXPOSE 7860
+EXPOSE 10000
 CMD [".venv/bin/js2cpp"]
