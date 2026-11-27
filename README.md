@@ -5,8 +5,9 @@ both programs side by side to check the translation actually behaves the same.
 
 > **For the moment, *Compile & run* is only available when you run js2cpp on
 > your own machine** (it needs Docker for its sandbox). The public site on
-> Hugging Face Spaces is Convert-only: it converts JavaScript to C++ but never
-> compiles or runs code.
+> Render is Convert-only: it converts JavaScript to C++ but never compiles or
+> runs code. It sleeps when idle, so the first visit after a quiet spell takes
+> about 1–2 minutes.
 
 ```
 js2cpp/
@@ -140,11 +141,11 @@ Behind a reverse proxy on the same machine (for example Caddy), the visitor IP
 comes from the proxy's `X-Forwarded-For` header. Gradio's web server trusts
 that header only from addresses in `FORWARDED_ALLOW_IPS` (by default the
 loopback addresses), so with that setup visitors can't fake their IP. Behind a
-proxy that isn't on the same machine (such as Hugging Face Spaces), whether the
-header can be faked depends on that proxy; see the Space guide.
+proxy that isn't on the same machine (such as Render), whether the header can be
+faked depends on that proxy; see the Render guide.
 
-A Convert-only public site runs on Hugging Face Spaces (no code is executed there,
-so no Docker is needed); see [deploy/huggingface/README.md](deploy/huggingface/README.md).
+A Convert-only public site runs as a free Render web service (no code is executed
+there, so no sandbox is needed); see [deploy/render/README.md](deploy/render/README.md).
 
 ## Development
 

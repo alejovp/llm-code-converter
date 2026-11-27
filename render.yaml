@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: js2cpp
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    buildFilter:
+      paths:
+        - src/**
+        - pyproject.toml
+        - uv.lock
+        - deploy/render/**
+        - render.yaml
+    envVars:
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

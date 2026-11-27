@@ -30,7 +30,7 @@ the C++, runs both programs with the same stdin and reports whether stdout match
 `DEFAULT_PROVIDER`, `JS2CPP_ALLOW_EXEC` (default 1), `HOST` (default 127.0.0.1; non-loopback =
 public mode), `PORT` (7860). Behind a proxy, Gradio's server reads `FORWARDED_ALLOW_IPS`
 (by default the loopback addresses) to trust `X-Forwarded-For`. Provider keys may also come
-from the host's secret environment variables (e.g. Hugging Face Space secrets).
+from the host's secret environment variables (e.g. Render environment secrets).
 
 ## Commands
 ```bash
@@ -39,7 +39,6 @@ docker build -t js2cpp-sandbox:1 sandbox/  # once, for Compile & run
 uv run js2cpp                              # launch Gradio at http://127.0.0.1:7860
 uv run pytest                              # 246 tests, fake LLM client; sandbox tests need Docker
 uv run ruff check . && uv run ruff format .
-deploy/huggingface/push.sh <user>/<space>  # Convert-only public Space, see deploy/huggingface/README.md
 ```
 
 ## Status
@@ -48,16 +47,17 @@ deploy/huggingface/push.sh <user>/<space>  # Convert-only public Space, see depl
 - Free OpenRouter models often return `429 - Provider returned error` (shared upstream
   rate limits); that's expected, not a bug.
 - The Gemini OpenAI-compatible URL was written from memory; verify once with a real key.
-- Public site: a Convert-only Hugging Face Space (`deploy/huggingface/`): Docker SDK,
-  `HOST=0.0.0.0`, `JS2CPP_ALLOW_EXEC=0`, `FORWARDED_ALLOW_IPS=*`, keys as Space secrets.
-  Not deployed yet; its post-deploy checks (incl. whether `X-Forwarded-For` can be faked)
-  are in its README.
+- Public site: a Convert-only free Render web service (`render.yaml` at the root,
+  `deploy/render/Dockerfile`): `HOST=0.0.0.0`, `JS2CPP_ALLOW_EXEC=0`, `FORWARDED_ALLOW_IPS`
+  = private ranges (Render appends to `X-Forwarded-For`, so `*` could be faked), keys as
+  Render secrets (`sync: false`). Redeploys on merges to master that touch the app or
+  deploy files. Not created yet; post-deploy checks are in `deploy/render/README.md`.
 
 ## Next steps (in order)
 1. Smoke-test each provider with a real key.
 2. Auto-repair loop: on compile error or output mismatch, send the error/diff back to the
    model and retry up to N times (new function in `converter.py`, button/toggle in UI).
-3. Deploy the Convert-only Space and run its checks (deploy/huggingface/README.md).
+3. Create the Render service from `render.yaml` and run its checks (`deploy/render/README.md`).
 4. Public Compile & run on an Oracle Always Free ARM VM (HTTPS reverse proxy, `HOST`
    public; launch script on `feat/oracle-vm-script`); rerun the spec 002 T10 checks there
    and confirm cgroup v2.
