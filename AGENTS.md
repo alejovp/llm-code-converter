@@ -53,18 +53,17 @@ uv run ruff check . && uv run ruff format .
   `deploy/render/Dockerfile`) at https://js2cpp.onrender.com: `HOST=0.0.0.0`,
   `JS2CPP_ALLOW_EXEC=0`, `JS2CPP_CLIENT_IP_HEADER=CF-Connecting-IP` (Cloudflare sits in
   front of Render, so the connection address changes per request), keys as Render secrets
-  (`sync: false`). Redeploys on merges to master that touch the app or deploy files;
-  post-deploy checks are in `deploy/render/README.md`.
+  (`sync: false`). Redeploys on merges to master that touch the app or deploy files.
+  Live since 2026-11-28; all post-deploy checks in `deploy/render/README.md` passed.
 
 ## Next steps (in order)
 1. Smoke-test each provider with a real key.
 2. Auto-repair loop: on compile error or output mismatch, send the error/diff back to the
    model and retry up to N times (new function in `converter.py`, button/toggle in UI).
-3. Create the Render service from `render.yaml` and run its checks (`deploy/render/README.md`).
-4. Public Compile & run on an Oracle Always Free ARM VM (HTTPS reverse proxy, `HOST`
+3. Public Compile & run on an Oracle Always Free ARM VM (HTTPS reverse proxy, `HOST`
    public; launch script on `feat/oracle-vm-script`); rerun the spec 002 T10 checks there
    and confirm cgroup v2.
-5. Nice to have: compare several models on the same input.
+4. Nice to have: compare several models on the same input.
 
 ## Conventions
 - Keep core modules free of UI imports; `app.py` stays thin.

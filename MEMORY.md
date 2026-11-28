@@ -14,8 +14,9 @@ reasoning model's first content (~58s); Provider/Model truncate just above 480px
 - Spec 003 (usage limits, `limits.py`): on master. Accepted: a waiting job whose connection
 drops without a page unload counts until the visitor's next start or 900 s.
 - Convert-only public site live at https://js2cpp.onrender.com (Render, 2026-11-28); visitor
-IP from `CF-Connecting-IP` (`fix/render-visitor-ip`), live checks pending after redeploy. Spec 004 (Oracle VM, `feat/deployment`)
-and `feat/oracle-vm-script` wait: no A1 capacity in Madrid.
+IP from `CF-Connecting-IP`; all post-deploy checks passed (Cloudflare 403s a client-sent
+`CF-Connecting-IP`). Spec 004 (Oracle VM, `feat/deployment`) and `feat/oracle-vm-script` wait:
+no A1 capacity in Madrid.
 
 ## Decisions (and why)
 
@@ -51,8 +52,7 @@ state with `demo.unload(fn)` (fn may take `request: gr.Request`).
 
 ## Next steps
 
-- Review and merge `feat/ui-layout-and-button-states` and `feat/render-deploy` (user).
-- Create the Render service (New → Blueprint), add keys, run the checks in deploy/render/README.md.
+- Review and merge `feat/ui-layout-and-button-states` (user).
 - Later, Oracle VM for public Compile & run: HTTPS proxy, Spec 002 T10 checks, cgroup v2.
 - Smoke-test each provider with a real key (Gemini URL still unverified).
 - Auto-repair loop: send compile errors or output diffs back to the model, retry up to N.
