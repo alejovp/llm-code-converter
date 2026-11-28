@@ -7,7 +7,7 @@ longer adds value.
 
 - v1 working: paste JS, pick a free LLM, stream the C++ conversion; Compile & run runs both
 programs with the same stdin and compares stdout. Providers: OpenRouter, Groq, Gemini, Ollama.
-261 tests pass (sandbox tests need Docker). SDD with `docs/constitution.md` (6 principles).
+262 tests pass (sandbox tests need Docker). SDD with `docs/constitution.md` (6 principles).
 - Spec 001 (UI layout and button states): validated 2026-11-05 on
 `feat/ui-layout-and-button-states`; merge is the user's call. Accepted: Stop waits for a
 reasoning model's first content (~58s); Provider/Model truncate just above 480px.
@@ -24,6 +24,8 @@ Docker (approved dependency) covers macOS and Linux; nsjail is Linux-only. Windo
 2026-11-27 (free CPU-basic Spaces need PRO). Principle 5 amended: public needs Spec 003, plus
 Spec 002 only with Compile & run; keys may come from host secrets. Public runs = Oracle VM.
 - Visitors don't enter their own API keys (user decision 2026-11-05).
+- Default provider is Gemini (user decision 2026-11-28): verified, and OpenRouter's free key
+allows only 50 requests a day. `DEFAULT_PROVIDER` overrides it.
 - Translating JS to C++ is the main job; compile & run is the check that follows.
 
 ## Learnings and mistakes to avoid
