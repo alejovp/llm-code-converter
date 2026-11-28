@@ -1502,3 +1502,21 @@ def test_same_visitor_through_different_proxies_is_one_visitor(monkeypatch, real
     assert limits.claim("convert", "s1", time.time())
     with pytest.raises(gr.Error, match="already have a conversion in progress"):
         app._admit("convert", {}, second)
+
+
+def test_load_models_selects_provider_default(monkeypatch):
+    models = ["antigravity-preview-05-2026", "gemini-3.5-flash", "gemini-3.8-flash"]
+    monkeypatch.setattr(app, "list_models", lambda _: (models, None))
+    _, _, controls = unpack_models_result(load_models("gemini", "x", "x"))
+    assert controls[4]["value"] == "gemini-3.8-flash"
+    assert controls[4]["choices"] == models
+
+
+class BusyError(Exception):
+    status_code = 503
+
+
+def test_convert_maps_provider_503_to_busy_message(fake_stream):
+    fake_stream(CPP_PIECES[:1], BusyError("Error code: 503 - high demand"))
+    with pytest.raises(gr.Error, match=re.escape(limits.busy_message("gpt-x"))):
+        list(run_convert())

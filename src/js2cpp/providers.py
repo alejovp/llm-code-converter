@@ -8,6 +8,7 @@ endpoint and filtered down to free / chat-capable models.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -87,6 +88,7 @@ class Provider:
     model_filter: ModelFilter = filter_all
     extra_headers: dict[str, str] = field(default_factory=dict)
     base_url_env: str | None = None
+    default_pattern: str | None = None
 
     @property
     def api_key(self) -> str | None:
@@ -146,6 +148,7 @@ PROVIDERS: dict[str, Provider] = {
             api_key_env="GEMINI_API_KEY",
             signup_url="https://aistudio.google.com/apikey",
             model_filter=filter_chat_models,
+            default_pattern=r"gemini-(\d+(?:\.\d+)*)-flash",
         ),
         Provider(
             id="ollama",
@@ -166,6 +169,18 @@ def offered_providers(public: bool) -> list[Provider]:
     if not public:
         return providers
     return [p for p in providers if p.is_set_up] or providers
+
+
+def default_model(provider_id: str, models: list[str]) -> str | None:
+    pattern = get_provider(provider_id).default_pattern
+    matches = []
+    for name in models:
+        found = re.fullmatch(pattern, name) if pattern else None
+        if found:
+            matches.append((tuple(int(part) for part in found.group(1).split(".")), name))
+    if matches:
+        return max(matches)[1]
+    return models[0] if models else None
 
 
 def get_provider(provider_id: str) -> Provider:

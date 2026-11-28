@@ -63,7 +63,7 @@ in `.env`. You only need one.
 
 | Service | Key in `.env` | What to know |
 |---|---|---|
-| OpenRouter | `OPENROUTER_API_KEY` ([get one](https://openrouter.ai/keys)) | Many models; js2cpp lists only the free (`:free`) ones, including good coders such as Qwen Coder and DeepSeek. Free models have a daily request limit. |
+| OpenRouter | `OPENROUTER_API_KEY` ([get one](https://openrouter.ai/keys)) | Many models; js2cpp lists only the free (`:free`) ones, including good coders such as Qwen Coder and DeepSeek. A free key allows 50 free-model requests a day (1,000 after a one-time $10 credit purchase). |
 | Groq | `GROQ_API_KEY` ([get one](https://console.groq.com/keys)) | Very fast; the free tier limits requests per minute. |
 | Google Gemini | `GEMINI_API_KEY` ([get one](https://aistudio.google.com/apikey)) | Google's models, through their OpenAI-compatible endpoint. |
 | Ollama | none | Runs models on your own computer, offline. Start with `ollama pull qwen2.5-coder:7b`. |

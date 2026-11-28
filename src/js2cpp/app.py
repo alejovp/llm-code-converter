@@ -19,6 +19,7 @@ from .converter import CPP_STANDARDS, extract_code, stream_conversion  # noqa: E
 from .examples import EXAMPLES  # noqa: E402
 from .providers import (  # noqa: E402
     DEFAULT_PROVIDER,
+    default_model,
     get_provider,
     list_models,
     offered_providers,
@@ -285,9 +286,14 @@ def example_update(name: str, busy: str | None):
 
 
 def _models_result(
-    status: str, busy: str, models: list[str], js_code: str | None, cpp_code: str | None
+    status: str,
+    busy: str,
+    models: list[str],
+    js_code: str | None,
+    cpp_code: str | None,
+    selected: str | None = None,
 ) -> list:
-    first = models[0] if models else None
+    first = selected if selected in models else (models[0] if models else None)
     updates = control_updates(control_states(first, js_code, cpp_code, busy))
     updates[4] = gr.update(choices=models, value=first, **_strip_type(updates[4]))
     return [status, busy, *updates]
@@ -308,7 +314,9 @@ def load_models(provider_id: str, js_code: str | None, cpp_code: str | None) -> 
         print(f"{provider_id}: {warning}", flush=True)
         warning = MODELS_UNAVAILABLE
     status = models_status(get_provider(provider_id).status_text(public), models, warning)
-    return _models_result(status, "none", models, js_code, cpp_code)
+    return _models_result(
+        status, "none", models, js_code, cpp_code, default_model(provider_id, models)
+    )
 
 
 def _provider_choices() -> list[tuple[str, str]]:
@@ -407,11 +415,12 @@ def convert(provider_id, model, js_code, std, temperature, extra, request: gr.Re
         yield [shown, FAILED, "none", *_controls(model, js_code, shown, "none")]
         if isinstance(exc, gr.Error):
             raise
-        message = (
-            limits.quota_message(get_provider(provider_id).label)
-            if limits.is_quota_error(exc)
-            else str(exc)
-        )
+        if limits.is_quota_error(exc):
+            message = limits.quota_message(get_provider(provider_id).label)
+        elif limits.is_busy_error(exc):
+            message = limits.busy_message(model)
+        else:
+            message = str(exc)
         raise gr.Error(message) from exc
     finally:
         if claimed:

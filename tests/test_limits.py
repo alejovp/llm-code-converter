@@ -294,3 +294,14 @@ def test_visitor_address_falls_back_and_warns_once(monkeypatch, headers):
     assert visitor == "172.71.1.1"
     assert warning == limits.HEADER_MISSING.format(name="CF-Connecting-IP")
     assert limits.visitor_address(headers, "172.71.1.1") == ("172.71.1.1", None)
+
+
+def test_busy_error_and_message():
+    assert limits.is_busy_error(FakeError(503))
+    assert not limits.is_busy_error(FakeError(429))
+    streamed = ValueError("x")
+    streamed.code = 503
+    assert limits.is_busy_error(streamed)
+    assert limits.busy_message("gemini-3.8-flash") == (
+        "The model gemini-3.8-flash is busy right now. Try another model, or try again in a minute."
+    )
