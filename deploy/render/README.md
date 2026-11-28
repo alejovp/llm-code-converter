@@ -49,7 +49,8 @@ request. Tested live on 2026-11-28: with only `X-Forwarded-For` and private rang
 `FORWARDED_ALLOW_IPS`, two sessions from the same computer counted as two visitors.
 
 Cloudflare sends the real visitor address in its own `CF-Connecting-IP` header and
-sets it itself. The image sets `JS2CPP_CLIENT_IP_HEADER=CF-Connecting-IP`, so the
+sets it itself; a request that arrives at Cloudflare already carrying that header is
+refused with `403` and `error code: 1000`, so visitors can't supply their own value. The image sets `JS2CPP_CLIENT_IP_HEADER=CF-Connecting-IP`, so the
 app counts visitors by that header (see `limits.visitor_address()`). If a request
 arrives without a valid IP there, the app falls back to the connection address and
 logs one warning: `JS2CPP_CLIENT_IP_HEADER is CF-Connecting-IP, but a request had
@@ -76,9 +77,11 @@ on a server reachable directly, anyone could send the header with any value.
    progress".
 5. Not shared: repeat step 4 with the second window on another network (a phone on
    mobile data). This time both must run.
-6. Not fakeable: repeat step 4 with a fake `CF-Connecting-IP: 203.0.113.7` header in
-   the second window (for example with a header-editing browser extension). It must
-   still be refused, because Cloudflare replaces the header.
+6. Not fakeable: request the site with a fake header, for example
+   `curl -s -H "CF-Connecting-IP: 203.0.113.7" https://js2cpp.onrender.com/`. Cloudflare
+   must answer `403` with `error code: 1000` (the request never reaches the app).
+
+All six passed on 2026-11-28 (checks 4–6 after the `CF-Connecting-IP` change).
 
 ## Free-tier facts
 
