@@ -1,88 +1,121 @@
 # js2cpp — JavaScript → C++ with free LLMs
 
-Paste JavaScript, pick a free model, get modern C++ back, then compile and run
-both programs to check they behave the same.
+js2cpp translates JavaScript programs into modern C++ using free AI models
+(LLMs). You paste some JavaScript, choose a model, and the C++ version appears
+as the model writes it. Then you can check the translation: js2cpp compiles the
+C++, runs both programs with the same input and tells you whether they print the
+same thing.
 
-> ***Compile & run* works only when you run js2cpp locally** (it needs Docker).
-> The public site on Render is Convert-only and never runs code; after a quiet
-> spell its first visit takes 1–2 minutes to wake up.
+**Try it online:** <https://js2cpp.onrender.com>
+
+> **What the online version can't do (yet).** Running code means running
+> programs that someone else (or an AI) wrote, which is risky on a public server.
+> So the online site only **converts**; the **Compile & run** check works when you
+> run js2cpp on your own computer. The site is on a free plan that sleeps when
+> nobody uses it, so the first visit after a quiet spell can take 1–2 minutes.
+
+## How the project is organised
 
 ```
 js2cpp/
-├── pyproject.toml
-├── .env.example
-├── sandbox/Dockerfile # g++ and node image for Compile & run
+├── pyproject.toml     # project settings and dependencies (managed with uv)
+├── .env.example       # template for your API keys
+├── sandbox/Dockerfile # recipe for the isolated box where code runs
 ├── src/js2cpp/
-│   ├── providers.py   # free providers + live model lists
-│   ├── converter.py   # prompt, streaming, code extraction
-│   ├── runner.py      # compile and run in a Docker sandbox, compare
-│   ├── examples.py
-│   └── app.py         # Gradio UI
-└── tests/
+│   ├── providers.py   # which AI services we can use, and their model lists
+│   ├── converter.py   # the instructions sent to the model, and reading its answer
+│   ├── runner.py      # compiling and running both programs safely, comparing output
+│   ├── limits.py      # usage limits so a shared site stays fair
+│   ├── examples.py    # sample programs you can load with one click
+│   └── app.py         # the web page (built with Gradio)
+└── tests/             # automated tests
 ```
 
-## Quick start
+Everything is Python. The web page is made with [Gradio](https://www.gradio.app),
+a library that builds web interfaces from Python code, so there is no separate
+frontend project.
 
-Requires [uv](https://docs.astral.sh/uv/). *Compile & run* also needs Docker
-(Docker Desktop, OrbStack or Docker Engine; on Linux, add your user to the
-`docker` group and log in again).
+## Run it on your computer
+
+You need [uv](https://docs.astral.sh/uv/), a tool that installs Python and the
+project's dependencies for you. For the **Compile & run** check you also need
+Docker (Docker Desktop, OrbStack or Docker Engine). On Linux, add your user to
+the `docker` group (`sudo usermod -aG docker $USER`) and log in again.
 
 ```bash
 git clone https://github.com/alejovp/llm-code-converter.git
 cd llm-code-converter
-docker build -t js2cpp-sandbox:1 sandbox/   # once, for Compile & run
-cp .env.example .env                        # add at least one free API key
-uv run js2cpp                               # http://127.0.0.1:7860
+docker build -t js2cpp-sandbox:1 sandbox/   # once: builds the box where code runs
+cp .env.example .env                        # then put at least one API key in .env
+uv run js2cpp                               # starts the app
 ```
 
-Without Docker or the image, converting still works, *Compile & run* is hidden
-and the terminal says what is missing. On Windows, use WSL2 with Docker Desktop's
-WSL integration; native Windows is not supported.
+Open <http://127.0.0.1:7860> in your browser. If Docker or the sandbox image is
+missing, converting still works, the Compile & run button is hidden, and the
+terminal tells you what is missing. On Windows, run everything inside WSL2 with
+Docker Desktop's WSL integration turned on; plain Windows is not supported.
 
-## Free model providers
+## Getting a free model
 
-| Provider | Key | Notes |
+js2cpp doesn't include an AI model; it talks to online services that offer free
+ones. Each service gives you an **API key** (a password for programs) that you put
+in `.env`. You only need one.
+
+| Service | Key in `.env` | What to know |
 |---|---|---|
-| OpenRouter | `OPENROUTER_API_KEY` ([get one](https://openrouter.ai/keys)) | Only $0 (`:free`) models; good coders such as Qwen Coder and DeepSeek. Daily request limits. |
-| Groq | `GROQ_API_KEY` ([get one](https://console.groq.com/keys)) | Very fast; rate-limited free tier. |
-| Google Gemini | `GEMINI_API_KEY` ([get one](https://aistudio.google.com/apikey)) | Gemini's OpenAI-compatible endpoint. |
-| Ollama | none | Local and offline; try `ollama pull qwen2.5-coder:7b`. |
+| OpenRouter | `OPENROUTER_API_KEY` ([get one](https://openrouter.ai/keys)) | Many models; js2cpp lists only the free (`:free`) ones, including good coders such as Qwen Coder and DeepSeek. Free models have a daily request limit. |
+| Groq | `GROQ_API_KEY` ([get one](https://console.groq.com/keys)) | Very fast; the free tier limits requests per minute. |
+| Google Gemini | `GEMINI_API_KEY` ([get one](https://aistudio.google.com/apikey)) | Google's models, through their OpenAI-compatible endpoint. |
+| Ollama | none | Runs models on your own computer, offline. Start with `ollama pull qwen2.5-coder:7b`. |
 
-Model lists are fetched live on page load and on each provider switch; if that
-fails, the list stays empty and the error is shown. All four use the
-OpenAI-compatible chat API, so a new provider is one entry in `PROVIDERS`
-(`providers.py`).
+The list of models is fetched from the service each time the page loads or you
+switch service, so new free models appear by themselves. If the list can't be
+fetched, it stays empty and the reason is shown below it.
 
-## How it works
+All four services understand the same request format (the "OpenAI-compatible"
+chat API), so adding another one is a single entry in `PROVIDERS` in
+`providers.py`.
 
-1. **Convert** asks for one self-contained C++ file that prints exactly what
-   `node` would (JS number formatting included) and streams it into the editor,
-   stripping `<think>` blocks and chatter.
-2. **Compile & run** (local only) builds with `g++ -std=c++20 -O2 -Wall`, runs
-   the binary and the JavaScript (`node`) with the same stdin, and reports whether
-   the outputs match, with timings.
-3. If it fails, paste the compiler error into *Extra instructions* and convert
-   again, or try another model.
+## What happens when you click the buttons
 
-> **Security:** *Compile & run* executes LLM- or user-written code, so every step
-> (JS run, C++ compile, C++ run) runs in a fresh Docker container: no network,
-> read-only system, only its own work folder, no API keys or other environment
-> variables, no root, and these limits:
->
-> | Limit | JS run | C++ compile | C++ run |
-> |---|---|---|---|
-> | Time (wall and CPU) | 10 s | 60 s | 10 s |
-> | Memory | 512 MiB | 1 GiB | 256 MiB |
-> | Processes + threads | 32 | 32 | 16 |
-> | Largest file written | 16 MiB | 64 MiB | 16 MiB |
->
-> The app listens on 127.0.0.1 by default. `JS2CPP_ALLOW_EXEC=0` turns
-> *Compile & run* off (its button, stdin, verdict and output panels are hidden,
-> as when the sandbox is unavailable).
+1. **Convert** sends your JavaScript to the model with instructions: write one
+   complete C++ file that prints exactly what Node.js would print for the same
+   program (including how JavaScript formats numbers). The answer is shown as it
+   arrives. Some models "think out loud" in `<think>` blocks or add comments
+   around the code; js2cpp removes that and keeps only the C++.
+2. **Compile & run** (on your computer only) compiles the C++ with
+   `g++ -std=c++20 -O2 -Wall`, runs it, runs the original JavaScript with Node.js,
+   gives both the same input (the *stdin* box), and tells you whether the outputs
+   match and how long each took.
+3. If they don't match or the C++ doesn't compile, paste the compiler error into
+   *Extra instructions* and convert again, or try another model.
 
-## Usage limits and public mode
+### Why running code is done in a sandbox
 
-Always on, to keep a shared site fair and protect the free quotas:
+The C++ was written by an AI and the JavaScript may come from anyone, so
+js2cpp never runs it directly on your computer. Each step (running the
+JavaScript, compiling the C++, running the C++) happens inside a fresh Docker
+container, a small isolated Linux box that is thrown away afterwards. Inside it
+there is no network, the system files can't be changed, only the step's own work
+folder is visible, there are no API keys or other settings, no administrator
+rights, and these limits:
+
+| Limit | Running JS | Compiling C++ | Running C++ |
+|---|---|---|---|
+| Time (wall clock and CPU) | 10 s | 60 s | 10 s |
+| Memory | 512 MiB | 1 GiB | 256 MiB |
+| Processes + threads | 32 | 32 | 16 |
+| Largest file written | 16 MiB | 64 MiB | 16 MiB |
+
+By default the app only accepts connections from your own computer
+(`127.0.0.1`). Setting `JS2CPP_ALLOW_EXEC=0` switches Compile & run off
+completely: its button, the stdin box, the verdict and the output panels
+disappear, the same as when Docker isn't available.
+
+## Limits: keeping a shared site fair
+
+Free AI services limit how much each key can be used, and a public site is
+shared by everyone. These limits always apply:
 
 | Limit | Value |
 |---|---|
@@ -91,41 +124,62 @@ Always on, to keep a shared site fair and protect the free quotas:
 | C++ size for Compile & run | 100,000 characters |
 | stdin size | 65,536 characters |
 | Model reply length | 8,192 tokens (the status warns if the reply was cut) |
-| Running at once, all visitors | 4 conversions, 2 Compile & runs |
-| Waiting per action, all visitors | 20 (then "The site is busy") |
+| Running at the same time, all visitors | 4 conversions, 2 Compile & runs |
+| Waiting in line, all visitors | 20 per action (then "The site is busy") |
 
-**Public mode** turns on when `HOST` isn't a loopback address (e.g. `0.0.0.0`):
+**Public mode** is for when the app is on the internet. It turns on by itself
+when `HOST` is anything other than your own computer (for example `0.0.0.0`,
+which means "accept connections from anywhere"), and adds:
 
-- Per visitor IP: **20 conversions and 60 Compile & runs per rolling hour**, and
-  **one running job of each kind**; a new start replaces the visitor's waiting
-  job, and closing or reloading the page frees it. Counts live in memory and
-  reset on restart.
-- Only providers that are set up are offered (a key, or `OLLAMA_BASE_URL`);
-  if none is, all are shown as not available. Visitors never see key names,
-  provider URLs or listing errors (those go to the server log).
-- The app prints the active limits at startup (conversion limits only when
-  *Compile & run* is unavailable).
+- **Per visitor:** 20 conversions and 60 Compile & runs per hour, and one running
+  job of each kind at a time. Starting a new one replaces a job that is still
+  waiting in line, and closing or reloading the page frees it. Visitors are told
+  apart by their IP address. The counts are kept in memory, so they reset when the
+  app restarts.
+- **Only working services are offered.** Visitors can't add keys, so the list
+  shows only the services that have one (or Ollama, if `OLLAMA_BASE_URL` is set).
+  If none has, all are shown as not available. Visitors never see key names,
+  server addresses or detailed errors; those go to the server log.
+- **A summary at startup:** the app prints the active limits when it starts
+  (only the conversion limits when Compile & run is off).
 
-Everywhere: jobs start only from the page (their events aren't API endpoints,
-and a direct call gets "This request was not started from the page."), and a
-used-up free quota (HTTP 429, also inside the stream) is reported with a
-suggestion to switch model or provider.
+Two more protections, always on: a conversion or run can only be started from
+the page itself (a script calling the server directly gets "This request was not
+started from the page."), and when a service's free quota is used up (HTTP error
+429), the app says so and suggests another model or service.
 
-Behind a proxy, the visitor IP comes from `X-Forwarded-For`, trusted only from
-addresses in `FORWARDED_ALLOW_IPS` (default: loopback, which suits a proxy on the
-same machine such as Caddy). The Convert-only public site runs as a free Render
-web service; see [deploy/render/README.md](deploy/render/README.md) for setup and
-how its proxy is handled.
+### Finding the visitor's IP behind a proxy
 
-## Development
+On the internet the app usually sits behind a **proxy**, a server that receives
+the visitor's request and passes it on. The app then sees the proxy's address
+instead of the visitor's, and every visitor would look the same. Proxies solve
+this by adding headers with the real address, but a visitor can also send those
+headers with made-up values, so the app must know which ones to trust:
+
+- `X-Forwarded-For` is trusted only when the request comes from an address listed
+  in `FORWARDED_ALLOW_IPS` (by default only your own computer, which suits a proxy
+  such as Caddy running on the same machine).
+- `JS2CPP_CLIENT_IP_HEADER` names a header that the proxy always sets itself. The
+  online site uses Cloudflare's `CF-Connecting-IP`, because on Render the requests
+  pass through Cloudflare. Only set it when every request goes through that proxy.
+
+The online site runs as a free web service on [Render](https://render.com); how
+it is set up, deployed and checked is in
+[deploy/render/README.md](deploy/render/README.md).
+
+## For developers
 
 ```bash
-uv run pytest        # fake LLM client, no keys or network needed;
-                     # sandbox tests skip unless Docker runs and the image is built
-uv run ruff check . && uv run ruff format .
+uv run pytest        # runs the tests; no API keys or internet needed (the AI is faked);
+                     # sandbox tests are skipped unless Docker runs and the image is built
+uv run ruff check . && uv run ruff format .   # code style checks and formatting
 ```
 
-## Roadmap
+Project rules are in `docs/constitution.md`, and `AGENTS.md` describes each
+module in detail.
 
-- Auto-repair loop: feed compile errors / output diffs back to the model.
-- Compare several models on the same input.
+## Ideas for later
+
+- Auto-repair: when the C++ doesn't compile or the outputs differ, send the error
+  back to the model and let it try again.
+- Compare several models on the same JavaScript.
