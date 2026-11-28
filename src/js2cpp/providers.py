@@ -161,7 +161,7 @@ PROVIDERS: dict[str, Provider] = {
     )
 }
 
-DEFAULT_PROVIDER = os.getenv("DEFAULT_PROVIDER", "openrouter")
+DEFAULT_PROVIDER = os.getenv("DEFAULT_PROVIDER", "gemini")
 
 
 def offered_providers(public: bool) -> list[Provider]:

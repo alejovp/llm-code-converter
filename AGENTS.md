@@ -27,7 +27,7 @@ the C++, runs both programs with the same stdin and reports whether stdout match
 
 ## Config (.env at repo root, see .env.example)
 `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_BASE_URL`,
-`DEFAULT_PROVIDER`, `JS2CPP_ALLOW_EXEC` (default 1), `HOST` (default 127.0.0.1; non-loopback =
+`DEFAULT_PROVIDER` (default gemini), `JS2CPP_ALLOW_EXEC` (default 1), `HOST` (default 127.0.0.1; non-loopback =
 public mode), `PORT` (7860). Behind a proxy, Gradio's server reads `FORWARDED_ALLOW_IPS`
 (by default the loopback addresses) to trust `X-Forwarded-For`; `JS2CPP_CLIENT_IP_HEADER`
 (unset by default) names a proxy header that holds the visitor IP instead (Render: Cloudflare's
@@ -39,13 +39,13 @@ from the host's secret environment variables (e.g. Render environment secrets).
 cp .env.example .env                       # add at least one key
 docker build -t js2cpp-sandbox:1 sandbox/  # once, for Compile & run
 uv run js2cpp                              # launch Gradio at http://127.0.0.1:7860
-uv run pytest                              # 261 tests, fake LLM client; sandbox tests need Docker
+uv run pytest                              # 262 tests, fake LLM client; sandbox tests need Docker
 uv run ruff check . && uv run ruff format .
 ```
 
 ## Status
 - Runs with real Gradio (6.31, locked in `uv.lock`) and converts with real models.
-  261 tests pass (with Docker running and the sandbox image built).
+  262 tests pass (with Docker running and the sandbox image built).
 - Free OpenRouter models often return `429 - Provider returned error` (shared upstream
   rate limits); that's expected, not a bug.
 - OpenRouter and Gemini verified with real keys (2026-11-28). A free OpenRouter key without

@@ -110,3 +110,16 @@ def test_default_model_falls_back_to_first():
     assert default_model("gemini", ["gemini-3.10-pro", "other"]) == "gemini-3.10-pro"
     assert default_model("groq", ["b-model", "a-model"]) == "b-model"
     assert default_model("gemini", []) is None
+
+
+def test_default_provider_is_gemini_unless_configured(monkeypatch):
+    import importlib
+
+    import js2cpp.providers as providers
+
+    monkeypatch.delenv("DEFAULT_PROVIDER", raising=False)
+    assert importlib.reload(providers).DEFAULT_PROVIDER == "gemini"
+    monkeypatch.setenv("DEFAULT_PROVIDER", "openrouter")
+    assert importlib.reload(providers).DEFAULT_PROVIDER == "openrouter"
+    monkeypatch.delenv("DEFAULT_PROVIDER")
+    importlib.reload(providers)
