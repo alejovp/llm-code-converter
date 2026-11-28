@@ -5,6 +5,7 @@ import math
 import os
 import threading
 from collections import deque
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 MAX_CHARS = {
@@ -25,6 +26,10 @@ ONE_AT_A_TIME = {
     "convert": "You already have a conversion in progress. Wait for it to finish.",
     "run": "You already have a run in progress. Wait for it to finish.",
 }
+HEADER_MISSING = (
+    "Warning: JS2CPP_CLIENT_IP_HEADER is {name}, but a request had no valid {name} header, "
+    "so the connection address is used; check the proxy in front of the app."
+)
 NOT_STARTED = "This request was not started from the page. Reload the page and try again."
 REPLY_CUT = "The reply hit the length limit, so the code may be incomplete."
 
@@ -159,10 +164,13 @@ class JobSlots:
 LIMITERS: dict[str, HourlyLimiter] = {}
 SLOTS: dict[str, JobSlots] = {}
 _LOCK = threading.Lock()
+_header_warned = False
 
 
 def reset() -> None:
+    global _header_warned
     with _LOCK:
+        _header_warned = False
         LIMITERS.clear()
         LIMITERS.update({a: HourlyLimiter(PER_HOUR[a], NOUN[a]) for a in PER_HOUR})
         SLOTS.clear()
@@ -170,6 +178,27 @@ def reset() -> None:
 
 
 reset()
+
+
+def visitor_address(
+    headers: Mapping[str, str] | None, client_host: str | None
+) -> tuple[str, str | None]:
+    global _header_warned
+    connection = client_host or "local"
+    name = os.getenv("JS2CPP_CLIENT_IP_HEADER", "").strip()
+    if not name:
+        return connection, None
+    value = next((v for k, v in (headers or {}).items() if k.lower() == name.lower()), "").strip()
+    try:
+        ipaddress.ip_address(value)
+        return value, None
+    except ValueError:
+        pass
+    with _LOCK:
+        if _header_warned:
+            return connection, None
+        _header_warned = True
+    return connection, HEADER_MISSING.format(name=name)
 
 
 def admit(action: str, visitor: str, session: str, now: float) -> str | None:

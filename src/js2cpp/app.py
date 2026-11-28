@@ -330,7 +330,12 @@ def _controls(
 
 def _visitor(request: gr.Request | None) -> str:
     client = getattr(request, "client", None)
-    return getattr(client, "host", None) or "local"
+    visitor, warning = limits.visitor_address(
+        getattr(request, "headers", None), getattr(client, "host", None)
+    )
+    if warning:
+        print(warning, flush=True)
+    return visitor
 
 
 def _session(request: gr.Request | None) -> str:

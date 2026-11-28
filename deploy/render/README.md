@@ -11,7 +11,7 @@ server with Docker (the Oracle VM plan, branch `feat/oracle-vm-script`).
 | File | Role |
 |---|---|
 | `render.yaml` (repo root) | Render Blueprint: one free Docker web service in Frankfurt, built from this repo, health check on `/`, provider keys as secrets (`sync: false`). |
-| `deploy/render/Dockerfile` | Image: `python:3.12-slim`, uv 0.13.0, `uv sync --frozen --no-dev`, runs as uid 1000. Sets `HOST=0.0.0.0`, `PORT=10000`, `JS2CPP_ALLOW_EXEC=0`, `FORWARDED_ALLOW_IPS` (private ranges, see below), `GRADIO_ANALYTICS_ENABLED=False`. |
+| `deploy/render/Dockerfile` | Image: `python:3.12-slim`, uv 0.13.0, `uv sync --frozen --no-dev`, runs as uid 1000. Sets `HOST=0.0.0.0`, `PORT=10000`, `JS2CPP_ALLOW_EXEC=0`, `JS2CPP_CLIENT_IP_HEADER=CF-Connecting-IP` (see below), `FORWARDED_ALLOW_IPS` (private ranges), `GRADIO_ANALYTICS_ENABLED=False`. |
 
 The image copies only `pyproject.toml`, `uv.lock` and `src/`. Render builds from the
 GitHub repo, so untracked files such as `.env` never reach it.
@@ -42,19 +42,23 @@ GitHub repo, so untracked files such as `.env` never reach it.
 
 ## Visitor IPs behind Render's proxy
 
-The hourly limits count per visitor IP. Gradio's server (uvicorn) takes the visitor
-IP from `X-Forwarded-For` only through proxies listed in `FORWARDED_ALLOW_IPS`.
-Render **appends** to an `X-Forwarded-For` header the visitor sent instead of
-replacing it, so trusting everything (`*`, which takes the leftmost entry) would let
-a visitor fake their IP. The image trusts only private ranges
-(`10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`, plus loopback). uvicorn then reads the
-header from the right, skips Render's internal hops and stops at the first public
-address, the one Render's edge appended, so a faked entry further left is ignored.
+The hourly limits count per visitor IP. Render puts **Cloudflare** in front of the
+app (responses carry `server: cloudflare` and a `cf-ray` header), so the connection
+the app sees comes from a Cloudflare server, and a different one from request to
+request. Tested live on 2026-11-28: with only `X-Forwarded-For` and private ranges in
+`FORWARDED_ALLOW_IPS`, two sessions from the same computer counted as two visitors.
 
-If a public proxy (for example Cloudflare) sits between Render's edge and the app,
-that first public address would be the proxy's, not the visitor's. The checks below
-catch this. The fix would then be to read the proxy's own client header in the app,
-a separate change.
+Cloudflare sends the real visitor address in its own `CF-Connecting-IP` header and
+sets it itself. The image sets `JS2CPP_CLIENT_IP_HEADER=CF-Connecting-IP`, so the
+app counts visitors by that header (see `limits.visitor_address()`). If a request
+arrives without a valid IP there, the app falls back to the connection address and
+logs one warning: `JS2CPP_CLIENT_IP_HEADER is CF-Connecting-IP, but a request had
+no valid CF-Connecting-IP header…`. Seeing it in Render's logs means the proxy setup
+changed.
+
+Only set `JS2CPP_CLIENT_IP_HEADER` where every request passes through that proxy;
+on a server reachable directly, anyone could send the header with any value.
+`FORWARDED_ALLOW_IPS` keeps trusting only private ranges for the fallback case.
 
 ## Checks after deploying
 
@@ -66,11 +70,15 @@ a separate change.
 3. Per-visitor limit: from one browser, run one more conversion than the hourly limit
    in the log's `Public mode:` line (a short example and a fast Groq model); the last
    one is refused with the hourly-limit message.
-4. Not shared: from a second network (a phone on mobile data), a conversion still
-   works. If it is refused too, every visitor is counted as one address (see above).
-5. Not fakeable: with the limit reached, add a fake `X-Forwarded-For: 203.0.113.7`
-   header (for example with a header-editing browser extension) and try again. It
-   must still be refused.
+4. One visitor, one count: in two browser windows (or a normal and a private
+   window) on the same computer, start a conversion in one and, while it runs, in
+   the other. The second must be refused with "You already have a conversion in
+   progress".
+5. Not shared: repeat step 4 with the second window on another network (a phone on
+   mobile data). This time both must run.
+6. Not fakeable: repeat step 4 with a fake `CF-Connecting-IP: 203.0.113.7` header in
+   the second window (for example with a header-editing browser extension). It must
+   still be refused, because Cloudflare replaces the header.
 
 ## Free-tier facts
 

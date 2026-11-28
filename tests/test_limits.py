@@ -268,3 +268,29 @@ def test_startup_summary_without_runs_names_only_conversion_limits():
         "20 waiting; input caps in characters: JavaScript 20,000, Extra instructions 1,000; "
         "model reply 8,192 tokens."
     )
+
+
+def test_visitor_address_uses_connection_when_header_not_configured(monkeypatch):
+    monkeypatch.delenv("JS2CPP_CLIENT_IP_HEADER", raising=False)
+    headers = {"cf-connecting-ip": "81.40.1.2"}
+    assert limits.visitor_address(headers, "172.71.1.1") == ("172.71.1.1", None)
+    assert limits.visitor_address(None, None) == ("local", None)
+
+
+@pytest.mark.parametrize("value", ["81.40.1.2", " 81.40.1.2 ", "2a02:9130::1"])
+def test_visitor_address_uses_configured_header(monkeypatch, value):
+    monkeypatch.setenv("JS2CPP_CLIENT_IP_HEADER", "CF-Connecting-IP")
+    headers = {"cf-connecting-ip": value}
+    assert limits.visitor_address(headers, "172.71.1.1") == (value.strip(), None)
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [None, {}, {"cf-connecting-ip": "not-an-ip"}, {"cf-connecting-ip": "1.2.3.4, 5.6.7.8"}],
+)
+def test_visitor_address_falls_back_and_warns_once(monkeypatch, headers):
+    monkeypatch.setenv("JS2CPP_CLIENT_IP_HEADER", "CF-Connecting-IP")
+    visitor, warning = limits.visitor_address(headers, "172.71.1.1")
+    assert visitor == "172.71.1.1"
+    assert warning == limits.HEADER_MISSING.format(name="CF-Connecting-IP")
+    assert limits.visitor_address(headers, "172.71.1.1") == ("172.71.1.1", None)
