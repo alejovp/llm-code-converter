@@ -1,4 +1,5 @@
 from js2cpp.providers import (
+    default_model,
     filter_chat_models,
     filter_openrouter,
     get_provider,
@@ -90,3 +91,22 @@ def test_public_status_texts_never_show_urls_or_env_names(monkeypatch):
     assert ollama.status_text(public=True) == f"**{ollama.label}** isn't available on this site."
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://10.0.0.5:11434/v1")
     assert ollama.status_text(public=True) == f"**{ollama.label}** ready."
+
+
+def test_default_model_prefers_newest_plain_gemini_flash():
+    models = [
+        "antigravity-preview-05-2026",
+        "gemini-2.5-flash",
+        "gemini-3-flash-preview",
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
+        "gemini-3.10-pro",
+    ]
+    assert default_model("gemini", models) == "gemini-3.8-flash"
+
+
+def test_default_model_falls_back_to_first():
+    assert default_model("gemini", ["gemini-3.10-pro", "other"]) == "gemini-3.10-pro"
+    assert default_model("groq", ["b-model", "a-model"]) == "b-model"
+    assert default_model("gemini", []) is None

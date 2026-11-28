@@ -67,6 +67,14 @@ def quota_message(provider_label: str) -> str:
     )
 
 
+def is_busy_error(exc: BaseException) -> bool:
+    return getattr(exc, "status_code", None) == 503 or str(getattr(exc, "code", "")) == "503"
+
+
+def busy_message(model: str) -> str:
+    return f"The model {model} is busy right now. Try another model, or try again in a minute."
+
+
 RUN_ONLY_CAPS = ("C++", "stdin")
 
 
