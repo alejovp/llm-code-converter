@@ -1482,3 +1482,23 @@ def test_main_summary_names_runs_only_when_runs_possible(monkeypatch, capsys, ru
     monkeypatch.setattr(app, "build_ui", lambda: NS(queue=lambda: NS(launch=lambda **kw: None)))
     app.main()
     assert limits.startup_summary(runs=runs) in capsys.readouterr().out
+
+
+def test_visitor_comes_from_configured_header(monkeypatch, capsys):
+    monkeypatch.setenv("JS2CPP_CLIENT_IP_HEADER", "CF-Connecting-IP")
+    request = NS(client=NS(host="172.71.1.1"), headers={"cf-connecting-ip": "81.40.1.2"})
+    assert app._visitor(request) == "81.40.1.2"
+    assert app._visitor(NS(client=NS(host="172.71.1.1"), headers={})) == "172.71.1.1"
+    assert limits.HEADER_MISSING.format(name="CF-Connecting-IP") in capsys.readouterr().out
+
+
+def test_same_visitor_through_different_proxies_is_one_visitor(monkeypatch, real_claim):
+    monkeypatch.setenv("JS2CPP_CLIENT_IP_HEADER", "CF-Connecting-IP")
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    ip = {"cf-connecting-ip": "81.40.1.2"}
+    first = NS(client=NS(host="172.71.1.1"), headers=ip, session_hash="s1")
+    second = NS(client=NS(host="172.71.9.9"), headers=ip, session_hash="s2")
+    app._admit("convert", {}, first)
+    assert limits.claim("convert", "s1", time.time())
+    with pytest.raises(gr.Error, match="already have a conversion in progress"):
+        app._admit("convert", {}, second)
